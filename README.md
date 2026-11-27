@@ -30,11 +30,12 @@ Shizuku без root не переживает перезагрузку. Запу
 
 ## Что выяснено на устройстве
 
-- Палитра обоев: One UI красит `system_accent*` своим слоем `SemWT_*`. Запись в
-  `theme_customization_overlay_packages` и `wallpapertheme_color` цвета не меняет (проверено),
-  а `cmd overlay fabricate` требует root. Если отключить слои `SemWT_*`, остаются заводские цвета:
-  `SystemUI` здесь не создаёт `accent` и `neutral`.
-
+- Палитра обоев (проверено на SM-F966B, One UI 9). При смене обоев `SystemUI` пересчитывает варианты,
+  но не применяет их. Ручное «выкл/вкл» в приложении палитры вызывает
+  `IOverlayManager.applyWallpaperColor(List, List, boolean)`: без цветов — выключить, с цветами — включить.
+  Из shell (Shizuku) вызов принимается, но падает на `Non-root shell cannot fabricate overlays`.
+  Обычному приложению служба `overlay` не видна (`getService` возвращает null), а
+  `CHANGE_OVERLAY_PACKAGES` через `pm grant` не выдаётся. Запись настроек палитры цвета не меняет.
 - При смене экрана система переписывает `back_gesture_inset_scale_*`, `bottom_gesture_inset_scale`,
   `sem_task_bar_available`: у каждого экрана свои значения. На этом держится определение складывания.
 - `dumpsys battery` из приложения недоступен даже с `DUMP` (`Can't find service: battery`).
