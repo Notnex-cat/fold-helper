@@ -101,7 +101,7 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
             LargeTopAppBar(
                 title = {
                     Text(
-                        "Gesture Guard",
+                        "Fold Helper",
                         Modifier.fillMaxWidth().padding(end = 16.dp),
                         textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Bold,

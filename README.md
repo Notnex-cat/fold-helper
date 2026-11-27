@@ -1,4 +1,6 @@
-# Gesture Guard
+# Fold Helper
+
+Раньше называлось Gesture Guard; пакет `com.notnex.gestureguard` оставлен, чтобы обновление ставилось поверх.
 
 Личная утилита для Galaxy Z Fold7: отключает жест «назад» слева и подсказку по жестам
 (`global navigation_bar_gesture_hint`, как NavStar), включает скорость сети в строке состояния
