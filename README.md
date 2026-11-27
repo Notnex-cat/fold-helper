@@ -32,7 +32,8 @@ Shizuku без root не переживает перезагрузку. Запу
 
 - Палитра обоев: One UI красит `system_accent*` своим слоем `SemWT_*`. Запись в
   `theme_customization_overlay_packages` и `wallpapertheme_color` цвета не меняет (проверено),
-  а `cmd overlay fabricate` требует root.
+  а `cmd overlay fabricate` требует root. Если отключить слои `SemWT_*`, остаются заводские цвета:
+  `SystemUI` здесь не создаёт `accent` и `neutral`.
 
 - При смене экрана система переписывает `back_gesture_inset_scale_*`, `bottom_gesture_inset_scale`,
   `sem_task_bar_available`: у каждого экрана свои значения. На этом держится определение складывания.

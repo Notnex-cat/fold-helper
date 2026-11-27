@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Износ меняется медленно: обновление раз в 6 часов и по тапу -->
+<!-- Износ меняется медленно: обновление раз в 6 часов и при открытии приложения -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/widget_battery"
     android:previewLayout="@layout/widget_battery"

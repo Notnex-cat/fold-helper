@@ -81,14 +81,11 @@ class BatteryWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.asoc, health.asocText)
             views.setTextViewText(R.id.cycles, health.cyclesText)
             views.setProgressBar(R.id.bar, 100, health.asoc ?: 0, false)
-            // Тап по виджету перечитывает значения
-            val refresh = Intent(context, BatteryWidget::class.java)
-                .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            // Тап открывает приложение; оно при открытии само перерисовывает виджет
             views.setOnClickPendingIntent(
                 android.R.id.background,
-                PendingIntent.getBroadcast(
-                    context, 0, refresh,
+                PendingIntent.getActivity(
+                    context, 0, Intent(context, MainActivity::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             )
