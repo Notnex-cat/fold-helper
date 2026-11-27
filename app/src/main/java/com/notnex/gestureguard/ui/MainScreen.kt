@@ -57,6 +57,7 @@ data class UiState(
     val canWriteSecure: Boolean,
     val canWriteSystem: Boolean,
     val blockLeft: Boolean,
+    val gestureHint: Boolean,
     val autoScreens: Boolean,
     val here: String,
     val widthPx: Int,
@@ -75,6 +76,7 @@ data class ScreenState(val savedDpi: Int, val seenDpi: Int, val brightness: Int,
 interface Actions {
     fun setBlockLeft(on: Boolean)
     fun addTile()
+    fun setGestureHint(shown: Boolean)
     fun setAutoScreens(on: Boolean)
     fun applyDpi(screen: String, text: String, range: IntRange)
     fun resetDpi(screen: String)
@@ -159,6 +161,8 @@ private fun Permissions(state: UiState) {
 private fun Gesture(state: UiState, actions: Actions) {
     OneCard {
         SwitchRow("Отключить жест «назад» слева", state.blockLeft, onChange = actions::setBlockLeft)
+        RowDivider()
+        SwitchRow("Подсказка по жестам", state.gestureHint, "Полоска внизу экрана", actions::setGestureHint)
         RowDivider()
         ActionRow("Добавить плитку в шторку", onClick = actions::addTile)
     }

@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity(), Actions {
                 PackageManager.PERMISSION_GRANTED,
             canWriteSystem = Settings.System.canWrite(this),
             blockLeft = Guard.isOn(this),
+            gestureHint = GestureHint.isShown(this),
             autoScreens = Screens.isOn(this),
             here = here,
             widthPx = mode.physicalWidth,
@@ -139,6 +140,11 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setBlockLeft(on: Boolean) {
         Guard.set(this, on)
+        reload()
+    }
+
+    override fun setGestureHint(shown: Boolean) {
+        GestureHint.set(this, shown)
         reload()
     }
 
