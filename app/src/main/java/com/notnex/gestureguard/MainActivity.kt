@@ -1,8 +1,13 @@
 package com.notnex.gestureguard
 
+import android.app.PendingIntent
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
@@ -50,6 +55,7 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerReceiver(widgetAdded, IntentFilter(ACTION_WIDGET_ADDED), RECEIVER_NOT_EXPORTED)
         enableEdgeToEdge()
         Shizuku.addRequestPermissionResultListener(shizukuPermission)
         Shizuku.addBinderReceivedListener(shizukuBinder)
@@ -62,6 +68,7 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(widgetAdded)
         Shizuku.removeRequestPermissionResultListener(shizukuPermission)
         Shizuku.removeBinderReceivedListener(shizukuBinder)
         super.onDestroy()
@@ -218,7 +225,22 @@ class MainActivity : ComponentActivity(), Actions {
     override fun enableAllLinks() = runLinks(all = true)
 
     override fun addWidget() {
-        AppWidgetManager.getInstance(this).requestPinAppWidget(BatteryWidget.component(this), null, null)
+        // Лаунчер заполняет в этом намерении id виджета, поэтому PendingIntent изменяемый и с явным пакетом
+        val added = PendingIntent.getBroadcast(
+            this, 0, Intent(ACTION_WIDGET_ADDED).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        AppWidgetManager.getInstance(this).requestPinAppWidget(BatteryWidget.component(this), null, added)
+    }
+
+    /** После добавления виджета уходим на главный экран: так лаунчер выходит из режима редактирования. */
+    private val widgetAdded = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
     private fun runLinks(all: Boolean) {
@@ -235,4 +257,8 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        const val ACTION_WIDGET_ADDED = "com.notnex.gestureguard.WIDGET_ADDED"
+    }
 }
