@@ -130,8 +130,8 @@ class MainActivity : Activity() {
     private fun screenCard(screen: String, here: String, currentDpi: Int) = card {
         val prefs = prefs(this)
         val shortSide = if (screen == Screens.INNER) 1968 else 1080
-        // Меньше 320 dp по короткой стороне интерфейс ломается, поэтому верх диапазона ограничен
-        val range = 280..minOf(640, shortSide * 160 / 320)
+        // На внешнем экране выше 540 ширина меньше 320 dp, и часть интерфейсов может поехать
+        val range = 280..(if (screen == Screens.INNER) 640 else 600)
         val saved = prefs.getInt(Screens.dpiKey(screen), 0)
         val start = when {
             saved > 0 -> saved
