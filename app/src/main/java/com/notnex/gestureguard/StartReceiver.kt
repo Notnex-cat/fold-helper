@@ -6,6 +6,10 @@ import android.content.Intent
 
 class StartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        guard(context)
+        // Экран после перезагрузки считается новым
+        prefs(context).edit().remove(Key.LAST_SCREEN).apply()
+        Guard.sync(context)
+        Screens.sync(context)
+        Links.schedule(context)
     }
 }
