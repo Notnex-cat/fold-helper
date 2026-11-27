@@ -1,6 +1,6 @@
 # Gesture Guard
 
-Личная утилита для Galaxy Z Fold7: отключает жест «назад» слева, меняет шрифт и яркость
+Личная утилита для Galaxy Z Fold7: отключает жест «назад» слева, меняет DPI и яркость
 по экранам, включает ссылки новым приложениям (Shizuku), показывает износ аккумулятора.
 Постоянных сервисов нет, всё на JobScheduler.
 
@@ -18,6 +18,14 @@
     adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 
 Затем один раз открыть приложение. Для ссылок и батареи запустить Shizuku и разрешить доступ.
+
+## После перезагрузки телефона
+
+Shizuku без root не переживает перезагрузку. Запуск через adb (команда сама находит путь):
+
+    adb shell 'd=$(pm path moe.shizuku.privileged.api | head -1 | sed "s/package://; s#/base.apk##"); $d/lib/arm64/libshizuku.so'
+
+Жест, DPI и яркость от Shizuku не зависят.
 
 ## Что выяснено на устройстве
 

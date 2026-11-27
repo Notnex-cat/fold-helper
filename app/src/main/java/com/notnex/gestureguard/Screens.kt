@@ -11,22 +11,34 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Display
 
-/** Свой размер шрифта и яркость для внешнего и внутреннего экрана. */
+/** Свои DPI и яркость для внешнего и внутреннего экрана. */
 object Screens {
     const val OUTER = "outer"
     const val INNER = "inner"
 
-    fun fontKey(screen: String) = "font_$screen"
+    fun dpiKey(screen: String) = "dpi_$screen"
+    fun seenDpiKey(screen: String) = "seen_dpi_$screen"
+
+    /** Последний замеченный DPI экрана: подставляется в поле, пока этот экран выключен. */
+    fun remember(context: Context, screen: String) {
+        try {
+            prefs(context).edit().putInt(seenDpiKey(screen), Density.current()).apply()
+        } catch (e: Exception) {
+            Log.e(TAG, "density read failed", e)
+        }
+    }
     fun brightnessKey(screen: String) = "brightness_$screen"
 
     fun isOn(context: Context): Boolean = prefs(context).getBoolean(Key.SCREENS, false)
 
     // Внутренний экран Fold почти квадратный: короткая сторона 1968 px против 1080 px у внешнего
     fun current(context: Context): String {
-        val mode = context.getSystemService(DisplayManager::class.java)
-            .getDisplay(Display.DEFAULT_DISPLAY).mode
+        val mode = mode(context)
         return if (minOf(mode.physicalWidth, mode.physicalHeight) >= 1500) INNER else OUTER
     }
+
+    fun mode(context: Context): Display.Mode =
+        context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
 
     fun sync(context: Context) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
@@ -41,22 +53,29 @@ object Screens {
 
     /** Без force значения пишутся только при смене экрана: ручные изменения между сменами остаются. */
     fun apply(context: Context, force: Boolean) {
-        if (!isOn(context) || !Settings.System.canWrite(context)) return
+        if (!isOn(context)) return
         val prefs = prefs(context)
         val screen = current(context)
         if (!force && prefs.getString(Key.LAST_SCREEN, null) == screen) return
         prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
+        remember(context, screen)
 
-        val resolver = context.contentResolver
-        val font = prefs.getFloat(fontKey(screen), 0f)
-        if (font > 0f && Settings.System.getFloat(resolver, Settings.System.FONT_SCALE, 1f) != font) {
-            Settings.System.putFloat(resolver, Settings.System.FONT_SCALE, font)
-        }
+        val dpi = prefs.getInt(dpiKey(screen), 0)
+        if (dpi > 0) setDensity(dpi)
         val brightness = prefs.getInt(brightnessKey(screen), 0)
-        if (brightness > 0) {
-            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
+        if (brightness > 0 && Settings.System.canWrite(context)) {
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
         }
-        Log.i(TAG, "screen $screen: font=$font brightness=$brightness")
+        Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
+    }
+
+    /** Повторная установка того же DPI перерисовала бы все приложения, поэтому сначала сравниваем. */
+    fun setDensity(dpi: Int): Boolean = try {
+        if (Density.current() != dpi) Density.set(dpi)
+        true
+    } catch (e: Exception) {
+        Log.e(TAG, "density $dpi failed", e)
+        false
     }
 
     // Эти настройки система переписывает при смене экрана (проверено на SM-F966B)

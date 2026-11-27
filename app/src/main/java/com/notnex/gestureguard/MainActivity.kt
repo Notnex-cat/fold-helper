@@ -1,5 +1,14 @@
 package com.notnex.gestureguard
 
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.Log
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.Toast
 import android.app.Activity
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
@@ -11,14 +20,11 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import rikka.shizuku.Shizuku
@@ -91,38 +97,132 @@ class MainActivity : Activity() {
     }
 
     private fun screenSection() {
-        header("Свои настройки для экранов")
+        header("Экраны")
         if (!Settings.System.canWrite(this)) adbHint("appops set $packageName WRITE_SETTINGS allow")
-        toggle("Менять при складывании", Screens.isOn(this)) {
-            prefs(this).edit().putBoolean(Key.SCREENS, it).remove(Key.LAST_SCREEN).apply()
-            Screens.sync(this)
-        }
         val here = Screens.current(this)
-        screenControls("Внешний экран", Screens.OUTER, here)
-        screenControls("Внутренний экран", Screens.INNER, here)
+        val mode = Screens.mode(this)
+        val dpi = currentDensity()
+        Screens.remember(this, here)
+        card {
+            text("Активный экран: ${screenName(here)}", bold = true)
+            val shortSide = minOf(mode.physicalWidth, mode.physicalHeight)
+            val dp = if (dpi > 0) " · $dpi DPI · ${shortSide * 160 / dpi} dp" else ""
+            text("${mode.physicalWidth} × ${mode.physicalHeight} px$dp")
+            toggle("Менять при складывании", Screens.isOn(this)) {
+                prefs(this).edit().putBoolean(Key.SCREENS, it).remove(Key.LAST_SCREEN).apply()
+                Screens.sync(this)
+            }
+        }
+        screenCard(Screens.INNER, here, dpi)
+        screenCard(Screens.OUTER, here, dpi)
     }
 
-    private fun screenControls(title: String, screen: String, here: String) {
+    private fun screenName(screen: String): String =
+        if (screen == Screens.INNER) "внутренний" else "внешний"
+
+    private fun currentDensity(): Int = try {
+        Density.current()
+    } catch (e: Exception) {
+        Log.e(TAG, "density read failed", e)
+        0
+    }
+
+    private fun screenCard(screen: String, here: String, currentDpi: Int) = card {
         val prefs = prefs(this)
-        text(if (screen == here) "$title (сейчас)" else title, bold = true)
+        val shortSide = if (screen == Screens.INNER) 1968 else 1080
+        // Меньше 320 dp по короткой стороне интерфейс ломается, поэтому верх диапазона ограничен
+        val range = 280..minOf(640, shortSide * 160 / 320)
+        val saved = prefs.getInt(Screens.dpiKey(screen), 0)
+        val start = when {
+            saved > 0 -> saved
+            screen == here && currentDpi > 0 -> currentDpi
+            else -> prefs.getInt(Screens.seenDpiKey(screen), 420)
+        }.coerceIn(range)
 
-        val scales = listOf(0f, 0.8f, 0.9f, 1.0f, 1.1f, 1.15f, 1.2f, 1.3f, 1.4f, 1.5f)
-        val labels = scales.map { if (it == 0f) "Шрифт: не менять" else "Шрифт: $it" }
-        column.addView(Spinner(this).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, labels)
-            val saved = prefs.getFloat(Screens.fontKey(screen), 0f)
-            setSelection(scales.indexOf(saved).coerceAtLeast(0))
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    if (scales[position] == prefs.getFloat(Screens.fontKey(screen), 0f)) return
-                    prefs.edit().putFloat(Screens.fontKey(screen), scales[position]).apply()
-                    if (screen == here) Screens.apply(this@MainActivity, force = true)
-                }
+        val title = if (screen == Screens.INNER) "Внутренний экран" else "Внешний экран"
+        text(title, bold = true).textSize = 18f
+        text(if (saved > 0) "Задано: $saved DPI" else "DPI не меняется")
 
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(InputFilter.LengthFilter(3))
+            setText(start.toString())
+        }
+        val dpLabel = TextView(this).apply {
+            text = "≈ ${shortSide * 160 / start} dp"
+            setPadding(dp(12), 0, 0, 0)
+        }
+        val slider = SeekBar(this).apply {
+            min = range.first
+            max = range.last
+            progress = start
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val value = s.toString().toIntOrNull() ?: return
+                if (value !in range) return
+                dpLabel.text = "≈ ${shortSide * 160 / value} dp"
+                if (slider.progress != value) slider.progress = value
             }
         })
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                if (fromUser) input.setText(value.toString())
+            }
 
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+        })
+
+        row(
+            TextView(this).apply { text = "DPI: " } to 0f,
+            input to 0f,
+            dpLabel to 1f,
+            smallButton("Применить") {
+                val value = input.text.toString().toIntOrNull()
+                if (value == null || value !in range) {
+                    toast("Допустимо от ${range.first} до ${range.last}")
+                } else {
+                    applyDensity(screen, value, here)
+                }
+            } to 0f,
+        )
+        row(
+            smallButton("−") { input.setText((slider.progress - 5).coerceIn(range).toString()) } to 0f,
+            slider to 1f,
+            smallButton("+") { input.setText((slider.progress + 5).coerceIn(range).toString()) } to 0f,
+        )
+        button("Сбросить DPI") {
+            prefs.edit().remove(Screens.dpiKey(screen)).apply()
+            if (screen == here) {
+                try {
+                    Density.reset()
+                } catch (e: Exception) {
+                    Log.e(TAG, "density reset failed", e)
+                    toast("Не удалось сбросить DPI")
+                }
+            } else {
+                toast("DPI этого экрана приложение больше не меняет")
+            }
+            build()
+        }
+        brightnessControls(screen, here)
+    }
+
+    private fun applyDensity(screen: String, value: Int, here: String) {
+        prefs(this).edit().putInt(Screens.dpiKey(screen), value).apply()
+        when {
+            screen == here -> if (!Screens.setDensity(value)) toast("Не удалось изменить DPI")
+            Screens.isOn(this) -> toast("Применится при переходе на этот экран")
+            else -> toast("Сохранено. Включите «Менять при складывании»")
+        }
+        build()
+    }
+
+    private fun brightnessControls(screen: String, here: String) {
+        val prefs = prefs(this)
         // 0 в настройках приложения означает «яркость не менять»
         val saved = prefs.getInt(Screens.brightnessKey(screen), 0)
         val slider = SeekBar(this).apply {
@@ -151,6 +251,45 @@ class MainActivity : Activity() {
         column.addView(slider)
     }
 
+    /** Всё, что добавлено внутри блока, попадает в карточку со скруглённым фоном. */
+    private fun card(content: () -> Unit) {
+        val outer = column
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply {
+                // Полупрозрачный серый читается и в светлой, и в тёмной теме
+                setColor(0x22808080)
+                cornerRadius = dp(16).toFloat()
+            }
+        }
+        outer.addView(inner, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        column = inner
+        content()
+        column = outer
+    }
+
+    private fun row(vararg views: Pair<View, Float>) {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        views.forEach { (view, weight) ->
+            line.addView(view, LinearLayout.LayoutParams(if (weight > 0) 0 else WRAP, WRAP, weight))
+        }
+        column.addView(line)
+    }
+
+    private fun smallButton(title: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = title
+            minWidth = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { onClick() }
+        }
+
+    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
+
     private fun linkSection() {
         header("Ссылки открываются в приложениях")
         val running = Shizuku.pingBinder()
@@ -177,7 +316,7 @@ class MainActivity : Activity() {
             val result = Links.run(app, all)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                if (all) android.widget.Toast.makeText(app, result, android.widget.Toast.LENGTH_LONG).show()
+                if (all) Toast.makeText(app, result, Toast.LENGTH_LONG).show()
                 if (prefs(app).getString(Key.LINKS_STATUS, null) != before) build()
             }
         }
@@ -243,4 +382,9 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+        const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+    }
 }
