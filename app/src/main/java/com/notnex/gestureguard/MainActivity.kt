@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity(), Actions {
     /** Растёт после каждого изменения: по нему экран перечитывает настройки. */
     private var refresh by mutableIntStateOf(0)
 
-    /** Что показано сейчас: «экран и DPI». Нужно, чтобы не перерисовываться на каждое событие. */
+    /** Какой экран показан сейчас. Нужно, чтобы не перерисовываться на каждое событие дисплея. */
     private var shownDisplay = ""
 
     /** Работает, только пока окно видно: в фоне слушателя нет. */
@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity(), Actions {
         super.onStop()
     }
 
-    private fun displayKey(): String = "${Screens.current(this)} ${currentDensity()}"
+    // Без DPI: смена плотности и так пересоздаёт окно, а лишний binder-вызов на каждое событие ни к чему
+    private fun displayKey(): String = Screens.current(this)
 
     override fun onResume() {
         super.onResume()

@@ -36,6 +36,8 @@ Shizuku без root не переживает перезагрузку. Запу
   Из shell (Shizuku) вызов принимается, но падает на `Non-root shell cannot fabricate overlays`.
   Обычному приложению служба `overlay` не видна (`getService` возвращает null), а
   `CHANGE_OVERLAY_PACKAGES` через `pm grant` не выдаётся. Запись настроек палитры цвета не меняет.
+  Открытые broadcast'ы приложения палитры не помогают: `THEME_APPLY` пересчитывает палитру,
+  только когда она выключена (`wallpapertheme_state=0`), а `THEME_REAPPLY` сбрасывает настройки тем.
 - При смене экрана система переписывает `back_gesture_inset_scale_*`, `bottom_gesture_inset_scale`,
   `sem_task_bar_available`: у каждого экрана свои значения. На этом держится определение складывания.
 - `dumpsys battery` из приложения недоступен даже с `DUMP` (`Can't find service: battery`).
