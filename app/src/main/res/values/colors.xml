@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_background">#FF263238</color>
+
+    <color name="widget_background">#F5FCFCFF</color>
+    <color name="widget_text">#FF101012</color>
+    <color name="widget_secondary">#FF6B6B70</color>
+    <color name="widget_accent">@android:color/system_accent1_600</color>
+    <color name="widget_track">@android:color/system_accent2_100</color>
 </resources>

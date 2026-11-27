@@ -1,0 +1,248 @@
+package com.notnex.gestureguard.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val CardShape = RoundedCornerShape(26.dp)
+private val RowPadding = 20.dp
+
+@Composable
+fun OneCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(CardShape).background(LocalOneColors.current.card),
+        content = content,
+    )
+}
+
+/** Подпись над группой карточек или под ней. */
+@Composable
+fun Caption(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = LocalOneColors.current.caption,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        modifier = modifier.padding(horizontal = RowPadding, vertical = 8.dp),
+    )
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(
+        text,
+        color = LocalOneColors.current.secondary,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = RowPadding, top = 18.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+fun RowDivider() {
+    HorizontalDivider(
+        Modifier.padding(horizontal = RowPadding),
+        thickness = 1.dp,
+        color = LocalOneColors.current.divider,
+    )
+}
+
+@Composable
+private fun RowTexts(title: String, subtitle: String?, subtitleColor: Color, modifier: Modifier) {
+    Column(modifier) {
+        Text(title, color = LocalOneColors.current.text, fontSize = 17.sp, lineHeight = 22.sp)
+        if (subtitle != null) {
+            Text(subtitle, color = subtitleColor, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+fun InfoRow(title: String, subtitle: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = RowPadding, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowTexts(title, subtitle, LocalOneColors.current.accent, Modifier.weight(1f))
+        trailing()
+    }
+}
+
+@Composable
+fun ActionRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp)
+            .padding(horizontal = RowPadding, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowTexts(title, subtitle, LocalOneColors.current.secondary, Modifier.weight(1f))
+        Text("›", color = LocalOneColors.current.secondary, fontSize = 24.sp)
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = RowPadding, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowTexts(title, subtitle, LocalOneColors.current.secondary, Modifier.weight(1f).padding(end = 12.dp))
+        OneSwitch(checked)
+    }
+}
+
+/** Только рисунок: нажатие и семантику даёт строка целиком. */
+@Composable
+private fun OneSwitch(checked: Boolean) {
+    val colors = LocalOneColors.current
+    val track by animateColorAsState(if (checked) colors.control else colors.switchOff, label = "track")
+    val position by animateDpAsState(if (checked) 18.dp else 2.dp, label = "thumb")
+    Box(Modifier.size(width = 38.dp, height = 22.dp).clip(CircleShape).background(track)) {
+        Box(
+            Modifier.offset(x = position).align(Alignment.CenterStart).size(18.dp)
+                .clip(CircleShape).background(Color.White),
+        )
+    }
+}
+
+/** Толстая дорожка и полый бегунок, как у яркости в настройках. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OneSlider(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    onFinished: () -> Unit = {},
+) {
+    val colors = LocalOneColors.current
+    Slider(
+        value = value,
+        onValueChange = onChange,
+        onValueChangeFinished = onFinished,
+        valueRange = range,
+        modifier = modifier,
+        thumb = {
+            Box(
+                Modifier.size(22.dp).clip(CircleShape).background(colors.card)
+                    .border(2.5.dp, colors.control, CircleShape),
+            )
+        },
+        track = { state ->
+            val span = state.valueRange.endInclusive - state.valueRange.start
+            val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(colors.trackOff)) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(colors.control))
+            }
+        },
+    )
+}
+
+@Composable
+fun PillButton(text: String, modifier: Modifier = Modifier, filled: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalOneColors.current
+    Box(
+        modifier.heightIn(min = 44.dp).clip(CircleShape)
+            .background(if (filled) colors.control else colors.field)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (filled) colors.onControl else colors.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+fun RoundButton(symbol: String, description: String, onClick: () -> Unit) {
+    val colors = LocalOneColors.current
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(colors.field)
+            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(symbol, color = colors.text, fontSize = 22.sp)
+    }
+}
+
+@Composable
+fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    val colors = LocalOneColors.current
+    Row(
+        Modifier.fillMaxWidth().clip(CircleShape).background(colors.card).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { (key, label) ->
+            val active = key == selected
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(CircleShape)
+                    .background(if (active) colors.field else Color.Transparent)
+                    .selectable(selected = active, role = Role.Tab) { onSelect(key) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (active) colors.accent else colors.secondary,
+                    fontSize = 15.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = LocalOneColors.current.text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = LocalOneColors.current.secondary, fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun VerticalDivider() {
+    Box(Modifier.width(1.dp).height(44.dp).background(LocalOneColors.current.divider))
+}

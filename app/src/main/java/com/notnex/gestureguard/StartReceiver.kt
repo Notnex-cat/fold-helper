@@ -11,5 +11,6 @@ class StartReceiver : BroadcastReceiver() {
         Guard.sync(context)
         Screens.sync(context)
         Links.schedule(context)
+        BatteryWidget.refresh(context)
     }
 }

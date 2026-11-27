@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -10,8 +11,8 @@ android {
         applicationId = "com.notnex.gestureguard"
         minSdk = 34
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "3.0"
     }
 
     buildTypes {
@@ -34,8 +35,14 @@ android {
         includeInApk = false
     }
 
+    // Приложение только на русском: переводы библиотек на другие языки не нужны
+    androidResources {
+        localeFilters += listOf("ru")
+    }
+
     buildFeatures {
         aidl = true
+        compose = true
     }
 
     compileOptions {
@@ -45,6 +52,13 @@ android {
 }
 
 dependencies {
+    // Compose только для экрана настроек: фоновые задачи его не загружают
+    implementation(platform("androidx.compose:compose-bom:2025.07.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.10.1")
+
     // Доступ к скрытому IWindowManager: так DPI меняется без Shizuku
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
     // Выполнить pm и dumpsys с правами shell (ссылки и аккумулятор)

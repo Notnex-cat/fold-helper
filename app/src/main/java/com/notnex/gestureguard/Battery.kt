@@ -79,13 +79,14 @@ class BatteryWidget : AppWidgetProvider() {
             val health = BatteryHealth.read(context)
             val views = RemoteViews(context.packageName, R.layout.widget_battery)
             views.setTextViewText(R.id.asoc, health.asocText)
-            views.setTextViewText(R.id.cycles, "циклов: ${health.cyclesText}")
+            views.setTextViewText(R.id.cycles, health.cyclesText)
+            views.setProgressBar(R.id.bar, 100, health.asoc ?: 0, false)
             // Тап по виджету перечитывает значения
             val refresh = Intent(context, BatteryWidget::class.java)
                 .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             views.setOnClickPendingIntent(
-                R.id.root,
+                android.R.id.background,
                 PendingIntent.getBroadcast(
                     context, 0, refresh,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -96,5 +97,16 @@ class BatteryWidget : AppWidgetProvider() {
         }
 
         fun component(context: Context) = ComponentName(context, BatteryWidget::class.java)
+
+        /** Перерисовать добавленные виджеты: после обновления приложения на них остаётся старый макет. */
+        fun refresh(context: Context) {
+            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(component(context))
+            if (ids.isEmpty()) return
+            context.sendBroadcast(
+                Intent(context, BatteryWidget::class.java)
+                    .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            )
+        }
     }
 }
