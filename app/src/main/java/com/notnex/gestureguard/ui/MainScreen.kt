@@ -162,7 +162,9 @@ private fun Gesture(state: UiState, actions: Actions) {
     OneCard {
         SwitchRow("Отключить жест «назад» слева", state.blockLeft, onChange = actions::setBlockLeft)
         RowDivider()
-        SwitchRow("Подсказка по жестам", state.gestureHint, "Полоска внизу экрана", actions::setGestureHint)
+        SwitchRow("Отключить полоску внизу", !state.gestureHint, "Подсказка по жестам") { off ->
+            actions.setGestureHint(!off)
+        }
         RowDivider()
         ActionRow("Добавить плитку в шторку", onClick = actions::addTile)
     }
