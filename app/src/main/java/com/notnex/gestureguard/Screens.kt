@@ -18,6 +18,7 @@ object Screens {
 
     fun dpiKey(screen: String) = "dpi_$screen"
     fun seenDpiKey(screen: String) = "seen_dpi_$screen"
+    fun seenBrightnessKey(screen: String) = "seen_brightness_$screen"
 
     /** Последний замеченный DPI экрана: подставляется в поле, пока этот экран выключен. */
     fun remember(context: Context, screen: String) {

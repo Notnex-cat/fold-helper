@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +62,6 @@ data class UiState(
     val widthPx: Int,
     val heightPx: Int,
     val currentDpi: Int,
-    val currentBrightness: Int,
     val screens: Map<String, ScreenState>,
     val shizukuRunning: Boolean,
     val shizukuAllowed: Boolean,
@@ -71,8 +69,8 @@ data class UiState(
     val linksStatus: String?,
 )
 
-/** 0 в [savedDpi] и [brightness] означает «не менять». */
-data class ScreenState(val savedDpi: Int, val seenDpi: Int, val brightness: Int)
+/** 0 в [savedDpi] и [brightness] означает «не менять»; seen — последние значения на самом экране. */
+data class ScreenState(val savedDpi: Int, val seenDpi: Int, val brightness: Int, val seenBrightness: Int)
 
 interface Actions {
     fun setBlockLeft(on: Boolean)
@@ -190,8 +188,9 @@ private fun ScreensSection(state: UiState, actions: Actions) {
     }
     Spacer(Modifier.height(12.dp))
 
-    // После складывания открывается вкладка того экрана, на котором пользователь сейчас
-    var selected by rememberSaveable(state.here) { mutableStateOf(state.here) }
+    // После складывания открывается вкладка того экрана, на котором пользователь сейчас.
+    // Не rememberSaveable: при пересоздании окна он вернул бы вкладку прежнего экрана
+    var selected by remember(state.here) { mutableStateOf(state.here) }
     Segmented(
         listOf(Screens.INNER to "Внутренний", Screens.OUTER to "Внешний"),
         selected,
@@ -218,7 +217,7 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
         else -> values.seenDpi
     }.coerceIn(range)
 
-    var text by rememberSaveable(screen, start) { mutableStateOf(start.toString()) }
+    var text by remember(screen, start) { mutableStateOf(start.toString()) }
     val shown = text.toIntOrNull()?.takeIf { it in range }
     // Пока число в поле набрано не целиком, ползунок стоит на последнем допустимом
     var position = shown ?: start
@@ -284,7 +283,7 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
 private fun BrightnessControls(screen: String, state: UiState, actions: Actions) {
     val saved = state.screens.getValue(screen).brightness
     var level by remember(screen, saved) {
-        mutableFloatStateOf((if (saved > 0) saved else state.currentBrightness).toFloat())
+        mutableFloatStateOf((if (saved > 0) saved else state.screens.getValue(screen).seenBrightness).toFloat())
     }
     SwitchRow("Своя яркость", saved > 0) { on ->
         actions.setBrightness(screen, if (on) level.roundToInt() else 0)

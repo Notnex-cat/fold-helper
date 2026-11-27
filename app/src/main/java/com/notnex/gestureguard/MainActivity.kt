@@ -5,9 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.view.Display
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,6 +31,19 @@ class MainActivity : ComponentActivity(), Actions {
 
     /** Растёт после каждого изменения: по нему экран перечитывает настройки. */
     private var refresh by mutableIntStateOf(0)
+
+    /** Что показано сейчас: «экран и DPI». Нужно, чтобы не перерисовываться на каждое событие. */
+    private var shownDisplay = ""
+
+    /** Работает, только пока окно видно: в фоне слушателя нет. */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY && displayKey() != shownDisplay) reload()
+        }
+
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+    }
 
     private val shizukuPermission = Shizuku.OnRequestPermissionResultListener { _, _ -> reload() }
     private val shizukuBinder = Shizuku.OnBinderReceivedListener { reload() }
@@ -52,6 +67,18 @@ class MainActivity : ComponentActivity(), Actions {
         super.onDestroy()
     }
 
+    override fun onStart() {
+        super.onStart()
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, null)
+    }
+
+    override fun onStop() {
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+        super.onStop()
+    }
+
+    private fun displayKey(): String = "${Screens.current(this)} ${currentDensity()}"
+
     override fun onResume() {
         super.onResume()
         Guard.sync(this)
@@ -71,6 +98,10 @@ class MainActivity : ComponentActivity(), Actions {
         val here = Screens.current(this)
         val mode = Screens.mode(this)
         Screens.remember(this, here)
+        shownDisplay = displayKey()
+        val brightness = Settings.System
+            .getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).coerceIn(1, 255)
+        prefs.edit().putInt(Screens.seenBrightnessKey(here), brightness).apply()
         val running = Shizuku.pingBinder()
         return UiState(
             canWriteSecure = checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) ==
@@ -82,13 +113,13 @@ class MainActivity : ComponentActivity(), Actions {
             widthPx = mode.physicalWidth,
             heightPx = mode.physicalHeight,
             currentDpi = currentDensity(),
-            currentBrightness = Settings.System
-                .getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).coerceIn(1, 255),
             screens = listOf(Screens.INNER, Screens.OUTER).associateWith {
                 ScreenState(
                     savedDpi = prefs.getInt(Screens.dpiKey(it), 0),
                     seenDpi = prefs.getInt(Screens.seenDpiKey(it), 420),
                     brightness = prefs.getInt(Screens.brightnessKey(it), 0),
+                    // Пока экран ни разу не видели, ориентиром служит середина шкалы, а не ноль
+                    seenBrightness = prefs.getInt(Screens.seenBrightnessKey(it), 128),
                 )
             },
             shizukuRunning = running,
