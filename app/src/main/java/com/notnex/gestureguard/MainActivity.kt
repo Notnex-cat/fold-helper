@@ -190,9 +190,9 @@ class MainActivity : Activity() {
             } to 0f,
         )
         row(
-            smallButton("−") { input.setText((slider.progress - 5).coerceIn(range).toString()) } to 0f,
+            smallButton("−") { input.setText((slider.progress - 1).coerceIn(range).toString()) } to 0f,
             slider to 1f,
-            smallButton("+") { input.setText((slider.progress + 5).coerceIn(range).toString()) } to 0f,
+            smallButton("+") { input.setText((slider.progress + 1).coerceIn(range).toString()) } to 0f,
         )
         button("Сбросить DPI") {
             prefs.edit().remove(Screens.dpiKey(screen)).apply()
