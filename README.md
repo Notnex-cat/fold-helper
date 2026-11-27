@@ -1,7 +1,8 @@
 # Gesture Guard
 
 Личная утилита для Galaxy Z Fold7: отключает жест «назад» слева и подсказку по жестам
-(`global navigation_bar_gesture_hint`, как NavStar), меняет DPI и яркость
+(`global navigation_bar_gesture_hint`, как NavStar), включает скорость сети в строке состояния
+(`secure quickstar_indicator_show_netspeed`, как QuickStar), меняет DPI и яркость
 по экранам, включает ссылки новым приложениям (Shizuku), показывает износ аккумулятора.
 Постоянных сервисов нет, всё на JobScheduler.
 Интерфейс на Compose по образцу настроек One UI (`ui/`); фоновый код от него не зависит.

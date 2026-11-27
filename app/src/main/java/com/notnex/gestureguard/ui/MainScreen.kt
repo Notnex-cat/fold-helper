@@ -58,6 +58,7 @@ data class UiState(
     val canWriteSystem: Boolean,
     val blockLeft: Boolean,
     val gestureHint: Boolean,
+    val netSpeed: Boolean,
     val autoScreens: Boolean,
     val here: String,
     val widthPx: Int,
@@ -77,6 +78,7 @@ interface Actions {
     fun setBlockLeft(on: Boolean)
     fun addTile()
     fun setGestureHint(shown: Boolean)
+    fun setNetSpeed(shown: Boolean)
     fun setAutoScreens(on: Boolean)
     fun applyDpi(screen: String, text: String, range: IntRange)
     fun resetDpi(screen: String)
@@ -124,6 +126,7 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
                 Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp)) {
                     Permissions(state)
                     Gesture(state, actions)
+                    StatusBarSection(state, actions)
                     ScreensSection(state, actions)
                     LinksSection(state, actions)
                     BatterySection(refresh, actions)
@@ -167,6 +170,14 @@ private fun Gesture(state: UiState, actions: Actions) {
         }
         RowDivider()
         ActionRow("Добавить плитку в шторку", onClick = actions::addTile)
+    }
+}
+
+@Composable
+private fun StatusBarSection(state: UiState, actions: Actions) {
+    SectionTitle("Строка состояния")
+    OneCard {
+        SwitchRow("Скорость сети", state.netSpeed, "Как в QuickStar из Good Lock", actions::setNetSpeed)
     }
 }
 

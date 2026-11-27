@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity(), Actions {
             canWriteSystem = Settings.System.canWrite(this),
             blockLeft = Guard.isOn(this),
             gestureHint = GestureHint.isShown(this),
+            netSpeed = NetSpeed.isShown(this),
             autoScreens = Screens.isOn(this),
             here = here,
             widthPx = mode.physicalWidth,
@@ -145,6 +146,11 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setGestureHint(shown: Boolean) {
         GestureHint.set(this, shown)
+        reload()
+    }
+
+    override fun setNetSpeed(shown: Boolean) {
+        NetSpeed.set(this, shown)
         reload()
     }
 
