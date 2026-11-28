@@ -9,6 +9,8 @@
 **У приложения нет разрешения на доступ в интернет:** оно ничего никуда не отправляет и ничего не скачивает.
 Это видно в [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml).
 
+<p align="center"><img src="docs/screenshot.jpg" alt="Экран Fold Helper" width="420"></p>
+
 ## Что умеет
 
 | Функция | Как работает | Где в коде |
