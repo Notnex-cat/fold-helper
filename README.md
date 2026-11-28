@@ -18,12 +18,12 @@
 | Жест «назад» слева выключен | Fold при каждой смене экрана сбрасывает чувствительность левого края, приложение возвращает 0. Плитка в шторке включает и выключает это одним касанием | [`Guard.kt`](app/src/main/java/com/notnex/gestureguard/Guard.kt), [`GuardTileService.kt`](app/src/main/java/com/notnex/gestureguard/GuardTileService.kt) |
 | Скрыть полоску внизу | Системная настройка `navigation_bar_gesture_hint`, как в NavStar | [`GestureHint.kt`](app/src/main/java/com/notnex/gestureguard/GestureHint.kt) |
 | Скорость сети в строке состояния | Системная настройка `quickstar_indicator_show_netspeed`, как в QuickStar | [`NetSpeed.kt`](app/src/main/java/com/notnex/gestureguard/NetSpeed.kt) |
-| Фон значка батареи | Выключает пилюлю вокруг процента заряда, `show_battery_background` (нужен Shizuku) | [`BatteryBackground.kt`](app/src/main/java/com/notnex/gestureguard/BatteryBackground.kt) |
+| Фон значка батареи | Выключает пилюлю вокруг процента заряда, `show_battery_background` | [`BatteryBackground.kt`](app/src/main/java/com/notnex/gestureguard/BatteryBackground.kt) |
 | Скрыть значки в строке состояния | Будильник, звук, VPN, Wi-Fi, Bluetooth, NFC и ещё два десятка (кроме батареи) — через `icon_blacklist` | [`StatusIcons.kt`](app/src/main/java/com/notnex/gestureguard/StatusIcons.kt) |
 | Свой DPI и своя яркость для каждого экрана | Применяются при складывании. Яркость из шторки запоминается для текущего экрана | [`Screens.kt`](app/src/main/java/com/notnex/gestureguard/Screens.kt), [`Density.kt`](app/src/main/java/com/notnex/gestureguard/Density.kt) |
 | Скорость анимаций | Три ползунка от 0 до 2×: окна, переходы, длительность анимаций — как в параметрах разработчика | [`Animations.kt`](app/src/main/java/com/notnex/gestureguard/Animations.kt) |
 | Ссылки открываются в приложениях | Новым и обновлённым приложениям включается «Открывать поддерживаемые ссылки» (нужен Shizuku) | [`Links.kt`](app/src/main/java/com/notnex/gestureguard/Links.kt) |
-| Питание мимо аккумулятора | Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается, как «Приостановить подачу питания по USB» в Game Booster, но не только в играх. `pass_through` (нужен Shizuku) | [`PassThrough.kt`](app/src/main/java/com/notnex/gestureguard/PassThrough.kt) |
+| Питание мимо аккумулятора | Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается, как «Приостановить подачу питания по USB» в Game Booster, но не только в играх. `pass_through` | [`PassThrough.kt`](app/src/main/java/com/notnex/gestureguard/PassThrough.kt) |
 | Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете (нужен Shizuku) | [`Battery.kt`](app/src/main/java/com/notnex/gestureguard/Battery.kt) |
 
 Постоянно работающих служб нет. Система будит приложение через JobScheduler только тогда, когда меняется
@@ -31,24 +31,30 @@
 
 ## Установка
 
-1. Скачайте `FoldHelper.apk` со страницы [Releases](../../releases) и установите.
-2. Подключите телефон к компьютеру по `adb` (отладка по USB или по Wi-Fi) и выдайте разрешения:
+Приложение намеренно собрано под Android 5.1 (`targetSdk 22`): только таким приложениям система ещё
+разрешает менять закрытые системные настройки — фон значка батареи и питание мимо аккумулятора — без Shizuku.
+Поэтому с телефона его не установить, только через `adb` с особым флагом.
+
+1. Скачайте `FoldHelper.apk` со страницы [Releases](../../releases).
+2. Подключите телефон к компьютеру по `adb` (отладка по USB или по Wi-Fi), установите и выдайте разрешения:
 
    ```
+   adb install --bypass-low-target-sdk-block FoldHelper.apk
    adb shell pm grant com.notnex.gestureguard android.permission.WRITE_SECURE_SETTINGS
-   adb shell appops set com.notnex.gestureguard WRITE_SETTINGS allow
    adb shell cmd deviceidle whitelist +com.notnex.gestureguard
    adb shell appops set com.notnex.gestureguard AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore
    ```
 
-3. Откройте Fold Helper. **«Отключить жест "назад" слева» включён по умолчанию:** левый жест перестанет
-   работать сразу. Остальное включается в приложении.
+3. Откройте Fold Helper. При первом запуске Android покажет экран проверки разрешений — нажмите «Продолжить».
+   **«Отключить жест "назад" слева» включён по умолчанию:** левый жест перестанет работать сразу.
+   Остальное включается в приложении.
 
-Обновление поверх (`adb install -r`) разрешения сохраняет. После удаления и новой установки команды нужно повторить.
+Обновление поверх (`adb install -r --bypass-low-target-sdk-block`) разрешения и настройки сохраняет.
+Версии до 4.1 были собраны под новый Android, и поверх них 4.1 не встанет: удалите старую и установите заново.
 
 ### Shizuku (по желанию)
 
-Нужен только для ссылок, данных аккумулятора, фона значка батареи и питания мимо аккумулятора. Запустите [Shizuku](https://github.com/RikkaApps/Shizuku),
+Нужен только для ссылок и данных аккумулятора. Запустите [Shizuku](https://github.com/RikkaApps/Shizuku),
 нажмите «Разрешить» в Fold Helper и добавьте Shizuku в исключения экономии энергии:
 
 ```
@@ -62,10 +68,10 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 | Разрешение | Зачем |
 |---|---|
 | `WRITE_SECURE_SETTINGS` (выдаётся через adb) | Жест слева, полоска внизу, скорость сети, значки строки состояния, скорость анимаций, DPI |
-| `WRITE_SETTINGS` | Яркость экрана |
+| `WRITE_SETTINGS` (выдаётся при установке) | Яркость экрана, фон значка батареи, питание мимо аккумулятора |
 | `RECEIVE_BOOT_COMPLETED` | Снова включить отслеживание после перезагрузки |
 | `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок |
-| Shizuku | Три команды с правами `shell`: `pm set-app-links-user-selection`, `dumpsys battery` и `settings put system` для двух ключей: `show_battery_background` и `pass_through` ([`ShellService.kt`](app/src/main/java/com/notnex/gestureguard/ShellService.kt)). Больше ничего |
+| Shizuku | Две команды с правами `shell`: `pm set-app-links-user-selection` и `dumpsys battery` ([`ShellService.kt`](app/src/main/java/com/notnex/gestureguard/ShellService.kt)). Больше ничего |
 
 ## Удаление
 
