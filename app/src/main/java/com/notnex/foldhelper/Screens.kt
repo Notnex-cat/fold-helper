@@ -1,4 +1,4 @@
-package com.notnex.gestureguard
+package com.notnex.foldhelper
 
 import android.app.job.JobInfo
 import android.app.job.JobParameters

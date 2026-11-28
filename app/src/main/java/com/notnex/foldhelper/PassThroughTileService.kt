@@ -1,4 +1,4 @@
-package com.notnex.gestureguard
+package com.notnex.foldhelper
 
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService

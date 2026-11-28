@@ -1,4 +1,4 @@
-package com.notnex.gestureguard.ui
+package com.notnex.foldhelper.ui
 
 import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
@@ -9,9 +9,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
-import com.notnex.gestureguard.Animations
-import com.notnex.gestureguard.R
-import com.notnex.gestureguard.StatusIcons
+import com.notnex.foldhelper.Animations
+import com.notnex.foldhelper.R
+import com.notnex.foldhelper.StatusIcons
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
@@ -63,9 +63,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.notnex.gestureguard.BatteryHealth
-import com.notnex.gestureguard.NetBlock
-import com.notnex.gestureguard.Screens
+import com.notnex.foldhelper.BatteryHealth
+import com.notnex.foldhelper.NetBlock
+import com.notnex.foldhelper.Screens
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

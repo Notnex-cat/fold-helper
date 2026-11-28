@@ -1,4 +1,4 @@
-package com.notnex.gestureguard
+package com.notnex.foldhelper
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager

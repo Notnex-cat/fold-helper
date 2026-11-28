@@ -15,17 +15,17 @@
 
 | Функция | Как работает | Где в коде |
 |---|---|---|
-| Жест «назад» слева выключен | Fold при каждой смене экрана сбрасывает чувствительность левого края, приложение возвращает 0. Плитка в шторке включает и выключает это одним касанием | [`Guard.kt`](app/src/main/java/com/notnex/gestureguard/Guard.kt), [`GuardTileService.kt`](app/src/main/java/com/notnex/gestureguard/GuardTileService.kt) |
-| Скрыть полоску внизу | Системная настройка `navigation_bar_gesture_hint`, как в NavStar | [`GestureHint.kt`](app/src/main/java/com/notnex/gestureguard/GestureHint.kt) |
-| Скорость сети в строке состояния | Системная настройка `quickstar_indicator_show_netspeed`, как в QuickStar | [`NetSpeed.kt`](app/src/main/java/com/notnex/gestureguard/NetSpeed.kt) |
-| Фон значка батареи | Выключает пилюлю вокруг процента заряда, `show_battery_background` | [`BatteryBackground.kt`](app/src/main/java/com/notnex/gestureguard/BatteryBackground.kt) |
-| Скрыть значки в строке состояния | Будильник, звук, VPN, Wi-Fi, Bluetooth, NFC и ещё два десятка (кроме батареи) — через `icon_blacklist` | [`StatusIcons.kt`](app/src/main/java/com/notnex/gestureguard/StatusIcons.kt) |
-| Свой DPI и своя яркость для каждого экрана | Применяются при складывании. Яркость из шторки запоминается для текущего экрана | [`Screens.kt`](app/src/main/java/com/notnex/gestureguard/Screens.kt), [`Density.kt`](app/src/main/java/com/notnex/gestureguard/Density.kt) |
-| Скорость анимаций | Три ползунка от 0 до 2×: окна, переходы, длительность анимаций — как в параметрах разработчика | [`Animations.kt`](app/src/main/java/com/notnex/gestureguard/Animations.kt) |
-| Ссылки открываются в приложениях | Новым и обновлённым приложениям включается «Открывать поддерживаемые ссылки» (нужен Shizuku) | [`Links.kt`](app/src/main/java/com/notnex/gestureguard/Links.kt) |
-| Питание мимо аккумулятора | Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается, как «Приостановить подачу питания по USB» в Game Booster, но не только в играх. Есть плитка «Прямое питание» для шторки. `pass_through` | [`PassThrough.kt`](app/src/main/java/com/notnex/gestureguard/PassThrough.kt), [`PassThroughTileService.kt`](app/src/main/java/com/notnex/gestureguard/PassThroughTileService.kt) |
-| Интернет приложениям | Закрывает выбранным приложениям, своим и системным, интернет полностью: Wi-Fi, мобильные данные, через VPN тоже. Два слоя через Shizuku: цепочка файрвола `OEM_DENY_3` (`cmd connectivity`) закрывает сразу, а правила Samsung `setFirewallRuleWifi` и `setFirewallRuleMobileData` система хранит и сама применяет при каждой загрузке, поэтому запрет остаётся после перезагрузки и без Shizuku. Ограничение Samsung: приложению, закрытому до последней перезагрузки, интернет вернётся только после следующей. Список запретов приложение сверяет с системой при каждом открытии, поэтому после переустановки Fold Helper переключатели показывают правду. Ядра системы (uid меньше 10000) и приложений с общим uid в списке нет | [`NetBlock.kt`](app/src/main/java/com/notnex/gestureguard/NetBlock.kt) |
-| Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете (нужен Shizuku) | [`Battery.kt`](app/src/main/java/com/notnex/gestureguard/Battery.kt) |
+| Жест «назад» слева выключен | Fold при каждой смене экрана сбрасывает чувствительность левого края, приложение возвращает 0. Плитка в шторке включает и выключает это одним касанием | [`Guard.kt`](app/src/main/java/com/notnex/foldhelper/Guard.kt), [`GuardTileService.kt`](app/src/main/java/com/notnex/foldhelper/GuardTileService.kt) |
+| Скрыть полоску внизу | Системная настройка `navigation_bar_gesture_hint`, как в NavStar | [`GestureHint.kt`](app/src/main/java/com/notnex/foldhelper/GestureHint.kt) |
+| Скорость сети в строке состояния | Системная настройка `quickstar_indicator_show_netspeed`, как в QuickStar | [`NetSpeed.kt`](app/src/main/java/com/notnex/foldhelper/NetSpeed.kt) |
+| Фон значка батареи | Выключает пилюлю вокруг процента заряда, `show_battery_background` | [`BatteryBackground.kt`](app/src/main/java/com/notnex/foldhelper/BatteryBackground.kt) |
+| Скрыть значки в строке состояния | Будильник, звук, VPN, Wi-Fi, Bluetooth, NFC и ещё два десятка (кроме батареи) — через `icon_blacklist` | [`StatusIcons.kt`](app/src/main/java/com/notnex/foldhelper/StatusIcons.kt) |
+| Свой DPI и своя яркость для каждого экрана | Применяются при складывании. Яркость из шторки запоминается для текущего экрана | [`Screens.kt`](app/src/main/java/com/notnex/foldhelper/Screens.kt), [`Density.kt`](app/src/main/java/com/notnex/foldhelper/Density.kt) |
+| Скорость анимаций | Три ползунка от 0 до 2×: окна, переходы, длительность анимаций — как в параметрах разработчика | [`Animations.kt`](app/src/main/java/com/notnex/foldhelper/Animations.kt) |
+| Ссылки открываются в приложениях | Новым и обновлённым приложениям включается «Открывать поддерживаемые ссылки» (нужен Shizuku) | [`Links.kt`](app/src/main/java/com/notnex/foldhelper/Links.kt) |
+| Питание мимо аккумулятора | Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается, как «Приостановить подачу питания по USB» в Game Booster, но не только в играх. Есть плитка «Прямое питание» для шторки. `pass_through` | [`PassThrough.kt`](app/src/main/java/com/notnex/foldhelper/PassThrough.kt), [`PassThroughTileService.kt`](app/src/main/java/com/notnex/foldhelper/PassThroughTileService.kt) |
+| Интернет приложениям | Закрывает выбранным приложениям, своим и системным, интернет полностью: Wi-Fi, мобильные данные, через VPN тоже. Два слоя через Shizuku: цепочка файрвола `OEM_DENY_3` (`cmd connectivity`) закрывает сразу, а правила Samsung `setFirewallRuleWifi` и `setFirewallRuleMobileData` система хранит и сама применяет при каждой загрузке, поэтому запрет остаётся после перезагрузки и без Shizuku. Ограничение Samsung: приложению, закрытому до последней перезагрузки, интернет вернётся только после следующей. Список запретов приложение сверяет с системой при каждом открытии, поэтому после переустановки Fold Helper переключатели показывают правду. Ядра системы (uid меньше 10000) и приложений с общим uid в списке нет | [`NetBlock.kt`](app/src/main/java/com/notnex/foldhelper/NetBlock.kt) |
+| Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете (нужен Shizuku) | [`Battery.kt`](app/src/main/java/com/notnex/foldhelper/Battery.kt) |
 
 Постоянно работающих служб нет. Система будит приложение через JobScheduler только тогда, когда меняется
 нужная настройка, поэтому на батарею оно почти не влияет.
@@ -43,8 +43,9 @@
 - **Скрытие значков в строке состояния.** Будильник, звук, VPN, Wi-Fi, Bluetooth, NFC и ещё два десятка.
 - **Скорость анимаций.** Три ползунка от 0 до 2×, как в параметрах разработчика.
 - Интерфейс разбит на разделы, как настройки One UI; на внутреннем экране список и раздел стоят рядом.
+- Новое имя пакета — `com.notnex.foldhelper` вместо `com.notnex.gestureguard`, под стать названию.
 - Приложение теперь собрано под старый Android (`targetSdk 22`): так фон батареи и питание мимо аккумулятора
-  работают без Shizuku. Ставится только через `adb` с флагом, поверх 3.6 не встаёт — см. «Установка».
+  работают без Shizuku. Ставится только через `adb` с флагом. Как перейти с 3.6 — в «Установке».
 
 ### 3.6
 
@@ -62,9 +63,9 @@
 
    ```
    adb install --bypass-low-target-sdk-block FoldHelper.apk
-   adb shell pm grant com.notnex.gestureguard android.permission.WRITE_SECURE_SETTINGS
-   adb shell cmd deviceidle whitelist +com.notnex.gestureguard
-   adb shell appops set com.notnex.gestureguard AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore
+   adb shell pm grant com.notnex.foldhelper android.permission.WRITE_SECURE_SETTINGS
+   adb shell cmd deviceidle whitelist +com.notnex.foldhelper
+   adb shell appops set com.notnex.foldhelper AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore
    ```
 
 3. Откройте Fold Helper. При первом запуске Android покажет экран проверки разрешений — нажмите «Продолжить».
@@ -72,7 +73,13 @@
    Остальное включается в приложении.
 
 Обновление поверх (`adb install -r --bypass-low-target-sdk-block`) разрешения и настройки сохраняет.
-Версия 3.6 была собрана под новый Android, и поверх неё 4.2 не встанет: удалите 3.6 и установите заново.
+
+### Переход с 3.6
+
+У 4.2 другое имя пакета, поэтому она ставится рядом с 3.6, а не поверх. Удалите 3.6
+(`adb uninstall com.notnex.gestureguard` или как обычное приложение), затем установите 4.2 и выдайте
+разрешения командами выше. Отключённый жест слева и скрытая полоска останутся как были: это системные
+настройки. DPI, яркость по экранам и переключатели внутри приложения нужно выставить заново.
 
 ### Shizuku (по желанию)
 
@@ -93,7 +100,7 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 | `WRITE_SETTINGS` (выдаётся при установке) | Яркость экрана, фон значка батареи, питание мимо аккумулятора |
 | `RECEIVE_BOOT_COMPLETED` | Снова включить отслеживание после перезагрузки |
 | `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок, список приложений для запрета интернета |
-| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/gestureguard/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
+| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/foldhelper/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
 
 ## Удаление
 
@@ -130,7 +137,6 @@ adb shell cmd connectivity set-chain3-enabled false
 APK появится в `app/build/outputs/apk/release/`. Он подписан отладочным ключом вашего компьютера,
 поэтому поверх версии из Releases не встанет: сначала удалите её.
 
-Пакет `com.notnex.gestureguard` остался от первого названия, Gesture Guard.
 
 ## Лицензия
 

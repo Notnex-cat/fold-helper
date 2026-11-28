@@ -1,4 +1,4 @@
-package com.notnex.gestureguard
+package com.notnex.foldhelper
 
 import android.Manifest
 import android.content.Context

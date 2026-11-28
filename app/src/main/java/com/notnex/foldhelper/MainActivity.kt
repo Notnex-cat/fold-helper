@@ -1,4 +1,4 @@
-package com.notnex.gestureguard
+package com.notnex.foldhelper
 
 import android.app.PendingIntent
 import android.app.StatusBarManager
@@ -23,11 +23,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.notnex.gestureguard.ui.Actions
-import com.notnex.gestureguard.ui.MainScreen
-import com.notnex.gestureguard.ui.OneUiTheme
-import com.notnex.gestureguard.ui.ScreenState
-import com.notnex.gestureguard.ui.UiState
+import com.notnex.foldhelper.ui.Actions
+import com.notnex.foldhelper.ui.MainScreen
+import com.notnex.foldhelper.ui.OneUiTheme
+import com.notnex.foldhelper.ui.ScreenState
+import com.notnex.foldhelper.ui.UiState
 import rikka.shizuku.Shizuku
 import kotlin.concurrent.thread
 
@@ -308,7 +308,7 @@ class MainActivity : ComponentActivity(), Actions {
     private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
 
     private companion object {
-        const val ACTION_WIDGET_ADDED = "com.notnex.gestureguard.WIDGET_ADDED"
+        const val ACTION_WIDGET_ADDED = "com.notnex.foldhelper.WIDGET_ADDED"
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     }
 }

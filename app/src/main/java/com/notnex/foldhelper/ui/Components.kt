@@ -1,4 +1,4 @@
-package com.notnex.gestureguard.ui
+package com.notnex.foldhelper.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState

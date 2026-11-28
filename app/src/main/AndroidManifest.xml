@@ -16,7 +16,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Fold Helper"
         android:resizeableActivity="true"
-        android:theme="@style/Theme.GestureGuard">
+        android:theme="@style/Theme.FoldHelper">
 
         <!--
             Приложениям под старый Android система по умолчанию ограничивает вытянутость окна (около 1,86),

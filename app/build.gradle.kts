@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.notnex.gestureguard"
+    namespace = "com.notnex.foldhelper"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.notnex.gestureguard"
+        applicationId = "com.notnex.foldhelper"
         minSdk = 34
         // Намеренно старый targetSdk: только приложениям под Android 5.1 система ещё разрешает менять
         // закрытые системные настройки (фон батареи, питание мимо аккумулятора) без Shizuku.

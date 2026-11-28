@@ -1,4 +1,4 @@
-package com.notnex.gestureguard;
+package com.notnex.foldhelper;
 
 interface IShellService {
     // Номер транзакции задан Shizuku

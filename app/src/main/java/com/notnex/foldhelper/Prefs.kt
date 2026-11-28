@@ -1,9 +1,9 @@
-package com.notnex.gestureguard
+package com.notnex.foldhelper
 
 import android.content.Context
 import android.content.SharedPreferences
 
-const val TAG = "GestureGuard"
+const val TAG = "FoldHelper"
 
 const val JOB_GUARD = 1
 const val JOB_SCREEN = 2

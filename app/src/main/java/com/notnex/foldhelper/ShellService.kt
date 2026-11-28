@@ -1,4 +1,4 @@
-package com.notnex.gestureguard
+package com.notnex.foldhelper
 
 import android.os.IBinder
 import java.lang.reflect.InvocationTargetException
