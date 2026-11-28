@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity(), Actions {
             blockLeft = Guard.isOn(this),
             gestureHint = GestureHint.isShown(this),
             netSpeed = NetSpeed.isShown(this),
+            batteryBackground = BatteryBackground.isShown(this),
             animationScales = Animations.read(this),
             hiddenIcons = StatusIcons.hidden(this),
             autoScreens = Screens.isOn(this),
@@ -171,6 +172,11 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setIconHidden(icon: StatusIcons.Icon, hidden: Boolean) {
         StatusIcons.set(this, icon, hidden)
+        reload()
+    }
+
+    override fun setBatteryBackground(shown: Boolean) {
+        BatteryBackground.set(this, shown)
         reload()
     }
 

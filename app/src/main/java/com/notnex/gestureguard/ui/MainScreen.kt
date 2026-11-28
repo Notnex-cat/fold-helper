@@ -72,6 +72,7 @@ data class UiState(
     val blockLeft: Boolean,
     val gestureHint: Boolean,
     val netSpeed: Boolean,
+    val batteryBackground: Boolean,
     /** Окна, переходы, длительность анимаций. */
     val animationScales: List<Float>,
     /** Слоты строки состояния, которые сейчас скрыты. */
@@ -96,6 +97,7 @@ interface Actions {
     fun addTile()
     fun setGestureHint(shown: Boolean)
     fun setNetSpeed(shown: Boolean)
+    fun setBatteryBackground(shown: Boolean)
     fun setAnimationScale(index: Int, scale: Float)
     fun setIconHidden(icon: StatusIcons.Icon, hidden: Boolean)
     fun setAutoScreens(on: Boolean)
@@ -332,6 +334,10 @@ private fun Gesture(state: UiState, actions: Actions) {
 private fun StatusBarSection(state: UiState, actions: Actions) {
     OneCard {
         SwitchRow("Скорость сети", state.netSpeed, "Как в QuickStar из Good Lock", actions::setNetSpeed)
+        RowDivider()
+        SwitchRow("Отключить фон батареи", !state.batteryBackground, "Вместо пилюли — просто процент заряда") { off ->
+            actions.setBatteryBackground(!off)
+        }
     }
     SectionTitle("Скрыть значки")
     OneCard {
