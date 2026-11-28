@@ -1,17 +1,24 @@
 package com.notnex.foldhelper
 
+import android.Manifest
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.BatteryManager
 import android.text.format.DateFormat
 import android.util.Log
 import android.widget.RemoteViews
 import kotlin.concurrent.thread
 
-/** Износ и циклы есть только в `dumpsys battery` от Samsung; приложению он доступен лишь через Shizuku. */
+/**
+ * Ёмкость (ASOC) Samsung отдаёт и штатно, как BATTERY_PROPERTY_STATE_OF_HEALTH: нужно право BATTERY_STATS,
+ * оно выдаётся через adb. Циклы есть только в `dumpsys battery` (стандартный cycle_count Samsung не заполняет),
+ * а его приложению читать нельзя даже с правом DUMP — только через Shizuku.
+ */
 data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
     companion object {
         private const val ASOC = "battery_asoc"
@@ -20,6 +27,9 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
 
         private const val FRESH_MS = 60_000L
 
+        /** BatteryManager.BATTERY_PROPERTY_STATE_OF_HEALTH: системный API, в SDK скрыт. */
+        private const val STATE_OF_HEALTH = 10
+
         /** Свежие значения, а без Shizuku — последние сохранённые. Блокирует поток. */
         @Synchronized
         fun read(context: Context): BatteryHealth {
@@ -27,21 +37,36 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
             if (System.currentTimeMillis() - prefs(context).getLong(READ_AT, 0) < FRESH_MS) {
                 return saved(context)
             }
+            val edit = prefs(context).edit()
+            var fresh = false
+            ownAsoc(context)?.let {
+                edit.putInt(ASOC, it)
+                fresh = true
+            }
             try {
                 val dump = Shell.use(context) { it.batteryDump() }
-                val asoc = value(dump, "mSavedBatteryAsoc")
+                value(dump, "mSavedBatteryAsoc")?.let { edit.putInt(ASOC, it) }
                 // Samsung считает в сотых долях цикла
-                val cycles = value(dump, "mSavedBatteryUsage")?.div(100)
-                if (asoc != null && cycles != null) {
-                    prefs(context).edit().putInt(ASOC, asoc).putInt(CYCLES, cycles)
-                        .putLong(READ_AT, System.currentTimeMillis()).apply()
+                value(dump, "mSavedBatteryUsage")?.div(100)?.let {
+                    edit.putInt(CYCLES, it)
+                    fresh = true
                 }
             } catch (e: ShellUnavailable) {
                 Log.i(TAG, "battery: ${e.message}")
             } catch (e: Exception) {
                 Log.e(TAG, "battery read failed", e)
             }
+            if (fresh) edit.putLong(READ_AT, System.currentTimeMillis())
+            edit.apply()
             return saved(context)
+        }
+
+        /** null — нет права BATTERY_STATS или прошивка значение не отдаёт. */
+        private fun ownAsoc(context: Context): Int? {
+            if (context.checkSelfPermission(Manifest.permission.BATTERY_STATS) != PackageManager.PERMISSION_GRANTED) return null
+            return context.getSystemService(BatteryManager::class.java)
+                .getIntProperty(STATE_OF_HEALTH)
+                .takeIf { it in 1..100 }
         }
 
         private fun saved(context: Context): BatteryHealth {
@@ -58,7 +83,7 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
     }
 
     val readAtText: String
-        get() = if (readAt == 0L) "ещё не читались, нужен Shizuku" else DateFormat.format("dd.MM HH:mm", readAt).toString()
+        get() = if (readAt == 0L) "ещё не читались: нужно право BATTERY_STATS или Shizuku" else DateFormat.format("dd.MM HH:mm", readAt).toString()
 
     val asocText: String get() = asoc?.let { "$it %" } ?: "—"
     val cyclesText: String get() = cycles?.toString() ?: "—"
