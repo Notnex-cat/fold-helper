@@ -11,8 +11,8 @@ android {
         applicationId = "com.notnex.gestureguard"
         minSdk = 34
         targetSdk = 36
-        versionCode = 10
-        versionName = "3.6"
+        versionCode = 11
+        versionName = "3.7"
     }
 
     buildTypes {

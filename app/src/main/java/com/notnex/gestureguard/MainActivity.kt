@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity(), Actions {
             blockLeft = Guard.isOn(this),
             gestureHint = GestureHint.isShown(this),
             netSpeed = NetSpeed.isShown(this),
+            animationScales = Animations.read(this),
             autoScreens = Screens.isOn(this),
             here = here,
             widthPx = mode.physicalWidth,
@@ -159,6 +160,11 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setNetSpeed(shown: Boolean) {
         NetSpeed.set(this, shown)
+        reload()
+    }
+
+    override fun setAnimationScale(index: Int, scale: Float) {
+        Animations.set(this, index, scale)
         reload()
     }
 
@@ -214,6 +220,11 @@ class MainActivity : ComponentActivity(), Actions {
         reload()
     }
 
+    override fun openShizuku() {
+        val launch = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+        if (launch == null) toast("Shizuku не установлен") else startActivity(launch)
+    }
+
     override fun requestShizuku() {
         Shizuku.requestPermission(1)
     }
@@ -261,5 +272,6 @@ class MainActivity : ComponentActivity(), Actions {
 
     private companion object {
         const val ACTION_WIDGET_ADDED = "com.notnex.gestureguard.WIDGET_ADDED"
+        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     }
 }

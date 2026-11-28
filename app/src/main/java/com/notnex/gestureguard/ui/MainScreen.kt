@@ -1,6 +1,16 @@
 package com.notnex.gestureguard.ui
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import com.notnex.gestureguard.Animations
+import com.notnex.gestureguard.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +69,8 @@ data class UiState(
     val blockLeft: Boolean,
     val gestureHint: Boolean,
     val netSpeed: Boolean,
+    /** Окна, переходы, длительность анимаций. */
+    val animationScales: List<Float>,
     val autoScreens: Boolean,
     val here: String,
     val widthPx: Int,
@@ -79,34 +91,67 @@ interface Actions {
     fun addTile()
     fun setGestureHint(shown: Boolean)
     fun setNetSpeed(shown: Boolean)
+    fun setAnimationScale(index: Int, scale: Float)
     fun setAutoScreens(on: Boolean)
     fun applyDpi(screen: String, text: String, range: IntRange)
     fun resetDpi(screen: String)
     fun setBrightness(screen: String, value: Int)
     fun requestShizuku()
+    fun openShizuku()
     fun setAutoLinks(on: Boolean)
     fun enableAllLinks()
     fun addWidget()
 }
 
+/** Разделы главного экрана, как в настройках One UI. */
+enum class Section(val title: String, val icon: Int, val tint: Long) {
+    GESTURES("Жесты", R.drawable.ic_cat_gestures, 0xFF3E91FF),
+    DISPLAY("Дисплей", R.drawable.ic_cat_display, 0xFF5AAE4B),
+    STATUS_BAR("Строка состояния", R.drawable.ic_cat_statusbar, 0xFF8C6BF1),
+    LINKS("Ссылки в приложениях", R.drawable.ic_cat_links, 0xFFF29A38),
+    BATTERY("Аккумулятор", R.drawable.ic_cat_battery, 0xFF34B78F),
+}
+
+/** С этой ширины список разделов и открытый раздел стоят рядом, как в настройках на внутреннем экране. */
+private const val TWO_PANE_DP = 600
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
     val colors = LocalOneColors.current
+    val twoPane = LocalConfiguration.current.screenWidthDp >= TWO_PANE_DP
+    var openName by rememberSaveable { mutableStateOf<String?>(null) }
+    val open = openName?.let { Section.valueOf(it) }
+    // В два столбца какой-то раздел открыт всегда
+    val shown = open ?: if (twoPane) Section.GESTURES else null
+    BackHandler(enabled = !twoPane && open != null) { openName = null }
+
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = colors.background,
         topBar = {
+            val inSection = !twoPane && shown != null
             LargeTopAppBar(
                 title = {
                     Text(
-                        "Fold Helper",
+                        if (inSection) shown!!.title else "Fold Helper",
                         Modifier.fillMaxWidth().padding(end = 16.dp),
-                        textAlign = TextAlign.Center,
+                        textAlign = if (inSection) TextAlign.Start else TextAlign.Center,
                         fontWeight = FontWeight.Bold,
-                        color = colors.accent,
+                        color = if (inSection) colors.text else colors.accent,
                     )
+                },
+                navigationIcon = {
+                    if (inSection) {
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .clickable(onClickLabel = "Назад", role = Role.Button) { openName = null },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("‹", color = colors.text, fontSize = 34.sp)
+                        }
+                    }
                 },
                 expandedHeight = 168.dp,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -118,23 +163,104 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // На внутреннем экране строки не растягиваются на всю ширину
-                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp)) {
-                    Permissions(state)
-                    Gesture(state, actions)
-                    StatusBarSection(state, actions)
-                    ScreensSection(state, actions)
-                    LinksSection(state, actions)
-                    BatterySection(refresh, actions)
-                    Spacer(Modifier.height(24.dp).navigationBarsPadding())
+            if (twoPane) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                    Pane(Modifier.weight(0.42f)) { SectionList(state, shown) { openName = it.name } }
+                    Spacer(Modifier.width(12.dp))
+                    Pane(Modifier.weight(0.58f)) { SectionContent(shown!!, state, refresh, actions) }
+                }
+            } else {
+                Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                    if (shown == null) SectionList(state, null) { openName = it.name }
+                    else SectionContent(shown, state, refresh, actions)
                 }
             }
         }
     }
+}
+
+/** Прокручиваемая колонка; на широком экране строки не растягиваются бесконечно. */
+@Composable
+private fun Pane(modifier: Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier.fillMaxHeight().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            content()
+            Spacer(Modifier.height(24.dp).navigationBarsPadding())
+        }
+    }
+}
+
+@Composable
+private fun SectionList(state: UiState, selected: Section?, onOpen: (Section) -> Unit) {
+    Permissions(state)
+    OneCard {
+        Section.entries.forEachIndexed { index, section ->
+            if (index > 0) RowDivider()
+            CategoryRow(section, summary(section, state), section == selected) { onOpen(section) }
+        }
+    }
+}
+
+private fun summary(section: Section, state: UiState): String = when (section) {
+    Section.GESTURES -> listOf(
+        if (state.blockLeft) "Жест слева выключен" else "Жест слева работает",
+        if (state.gestureHint) "полоска видна" else "полоска скрыта",
+    ).joinToString(" · ")
+    Section.DISPLAY -> "Анимации ${scaleLabel(state.animationScales.last())} · DPI ${state.currentDpi}"
+    Section.STATUS_BAR -> if (state.netSpeed) "Скорость сети показана" else "Скорость сети скрыта"
+    Section.LINKS -> when {
+        !state.shizukuRunning -> "Shizuku не запущен"
+        state.autoLinks -> "Включаются новым приложениям"
+        else -> "Shizuku готов"
+    }
+    Section.BATTERY -> "Ёмкость и циклы"
+}
+
+private fun scaleLabel(scale: Float): String =
+    if (scale == 0f) "выкл" else "%.2f".format(scale).trimEnd('0').trimEnd(',', '.').replace('.', ',') + "×"
+
+@Composable
+private fun SectionContent(section: Section, state: UiState, refresh: Int, actions: Actions) {
+    when (section) {
+        Section.GESTURES -> Gesture(state, actions)
+        Section.DISPLAY -> {
+            AnimationsSection(state, actions)
+            ScreensSection(state, actions)
+        }
+        Section.STATUS_BAR -> StatusBarSection(state, actions)
+        Section.LINKS -> LinksSection(state, actions)
+        Section.BATTERY -> BatterySection(refresh, actions)
+    }
+}
+
+@Composable
+private fun AnimationsSection(state: UiState, actions: Actions) {
+    SectionTitle("Анимации")
+    OneCard {
+        state.animationScales.forEachIndexed { index, scale ->
+            if (index > 0) RowDivider()
+            AnimationSlider(Animations.TITLES[index], scale) { actions.setAnimationScale(index, it) }
+        }
+    }
+    Caption("Меньше — быстрее, 0 — без анимаций. Без них некоторые приложения теряют индикаторы загрузки.")
+}
+
+@Composable
+private fun AnimationSlider(title: String, scale: Float, onSet: (Float) -> Unit) {
+    // Пока палец на ползунке, значение живёт здесь, а в систему пишется по отпусканию
+    var level by remember(scale) { mutableFloatStateOf(scale.coerceIn(0f, Animations.MAX)) }
+    InfoRow(title, scaleLabel(level))
+    OneSlider(
+        value = level,
+        range = 0f..Animations.MAX,
+        // Целые сотые, чтобы в систему не попало 0.85000004
+        onChange = { level = (it / Animations.STEP).roundToInt() * (Animations.STEP * 100).roundToInt() / 100f },
+        onFinished = { onSet(level) },
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+    )
 }
 
 @Composable
@@ -175,7 +301,6 @@ private fun Gesture(state: UiState, actions: Actions) {
 
 @Composable
 private fun StatusBarSection(state: UiState, actions: Actions) {
-    SectionTitle("Строка состояния")
     OneCard {
         SwitchRow("Скорость сети", state.netSpeed, "Как в QuickStar из Good Lock", actions::setNetSpeed)
     }
@@ -318,7 +443,6 @@ private fun BrightnessControls(screen: String, state: UiState, actions: Actions)
 
 @Composable
 private fun LinksSection(state: UiState, actions: Actions) {
-    SectionTitle("Ссылки в приложениях")
     OneCard {
         InfoRow(
             "Shizuku",
@@ -328,8 +452,10 @@ private fun LinksSection(state: UiState, actions: Actions) {
                 else -> "Готов"
             },
         ) {
-            if (state.shizukuRunning && !state.shizukuAllowed) {
-                PillButton("Разрешить", filled = true, onClick = actions::requestShizuku)
+            when {
+                // Сервер Shizuku запускается только из самого Shizuku: открываем его
+                !state.shizukuRunning -> PillButton("Открыть", filled = true, onClick = actions::openShizuku)
+                !state.shizukuAllowed -> PillButton("Разрешить", filled = true, onClick = actions::requestShizuku)
             }
         }
         RowDivider()
@@ -352,7 +478,6 @@ private fun BatterySection(refresh: Int, actions: Actions) {
     LaunchedEffect(refresh) {
         health = withContext(Dispatchers.IO) { BatteryHealth.read(context) }
     }
-    SectionTitle("Аккумулятор")
     OneCard {
         Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Stat(health?.asocText ?: "…", "Ёмкость (ASOC)", Modifier.weight(1f))

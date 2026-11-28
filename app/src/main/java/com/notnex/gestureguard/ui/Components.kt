@@ -2,6 +2,7 @@ package com.notnex.gestureguard.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -245,4 +248,27 @@ fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
 @Composable
 fun VerticalDivider() {
     Box(Modifier.width(1.dp).height(44.dp).background(LocalOneColors.current.divider))
+}
+
+/** Строка раздела на главном экране: цветной круглый значок, название и краткое состояние. */
+@Composable
+fun CategoryRow(section: Section, summary: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalOneColors.current
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (selected) colors.field else Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = RowPadding, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(Color(section.tint)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(section.icon), contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(16.dp))
+        RowTexts(section.title, summary, colors.secondary, Modifier.weight(1f))
+    }
 }
