@@ -83,7 +83,7 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
     }
 
     val readAtText: String
-        get() = if (readAt == 0L) "ещё не читались: нужно право BATTERY_STATS или Shizuku" else DateFormat.format("dd.MM HH:mm", readAt).toString()
+        get() = if (readAt == 0L) "ещё не читались" else DateFormat.format("dd.MM HH:mm", readAt).toString()
 
     val asocText: String get() = asoc?.let { "$it %" } ?: "—"
     val cyclesText: String get() = cycles?.toString() ?: "—"

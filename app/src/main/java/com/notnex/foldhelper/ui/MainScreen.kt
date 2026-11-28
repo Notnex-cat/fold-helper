@@ -656,5 +656,8 @@ private fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
         RowDivider()
         ActionRow("Добавить виджет", onClick = actions::addWidget)
     }
-    health?.let { Caption("Данные: ${it.readAtText}") }
+    health?.let {
+        val note = if (state.shizukuAllowed) "" else ". Для числа циклов нужен Shizuku"
+        Caption("Данные: ${it.readAtText}$note")
+    }
 }
