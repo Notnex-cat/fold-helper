@@ -39,6 +39,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import com.notnex.foldhelper.BatteryWidget
 import androidx.compose.runtime.mutableIntStateOf
@@ -150,7 +151,13 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
     val shown = open ?: if (twoPane) Section.GESTURES else null
     BackHandler(enabled = !twoPane && open != null) { openName = null }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // Своё состояние вместо сохраняемого: свёрнутый на одном экране заголовок после складывания
+    // восстанавливался под чужие размеры, высота уходила в минус, и Material3 падал
+    val configuration = LocalConfiguration.current
+    val barState = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+        TopAppBarState(initialHeightOffsetLimit = -Float.MAX_VALUE, initialHeightOffset = 0f, initialContentOffset = 0f)
+    }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState)
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = colors.background,
