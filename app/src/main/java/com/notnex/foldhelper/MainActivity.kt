@@ -341,7 +341,7 @@ class MainActivity : ComponentActivity(), Actions {
             screen == Screens.current(this) ->
                 if (!Screens.setDensity(value)) toast("Не удалось изменить DPI")
             Screens.isOn(this) -> toast("Применится при переходе на этот экран")
-            else -> toast("Сохранено. Включите «Менять при складывании»")
+            else -> toast("Сохранено. Включите «Свои DPI и яркость для каждого экрана»")
         }
         reload()
     }

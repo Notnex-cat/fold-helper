@@ -58,6 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -498,9 +501,9 @@ private fun ScreensSection(state: UiState, actions: Actions) {
         )
         RowDivider()
         SwitchRow(
-            "Менять при складывании",
+            "Свои DPI и яркость для каждого экрана",
             state.autoScreens,
-            "DPI и яркость своего экрана",
+            "Переключаются сами при складывании",
             actions::setAutoScreens,
         )
     }
@@ -509,17 +512,36 @@ private fun ScreensSection(state: UiState, actions: Actions) {
     // После складывания открывается вкладка того экрана, на котором пользователь сейчас.
     // Не rememberSaveable: при пересоздании окна он вернул бы вкладку прежнего экрана
     var selected by remember(state.here) { mutableStateOf(state.here) }
-    Segmented(
-        listOf(Screens.INNER to "Внутренний", Screens.OUTER to "Внешний"),
-        selected,
-    ) { selected = it }
-    Spacer(Modifier.height(12.dp))
-    OneCard {
-        DpiControls(selected, state, actions)
-        RowDivider()
-        BrightnessControls(selected, state, actions)
+    // Выключено — работают настройки системы, один DPI и одна яркость на оба экрана: свои значения не трогаем
+    val on = state.autoScreens
+    Box(Modifier.alpha(if (on) 1f else 0.38f)) {
+        Column {
+            Segmented(
+                listOf(Screens.INNER to "Внутренний", Screens.OUTER to "Внешний"),
+                selected,
+            ) { selected = it }
+            Spacer(Modifier.height(12.dp))
+            OneCard {
+                DpiControls(selected, state, actions)
+                RowDivider()
+                BrightnessControls(selected, state, actions)
+            }
+        }
+        if (!on) {
+            // Поверх всего: нажатия до вкладок, ползунков и полей не доходят
+            Box(
+                Modifier.matchParentSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                },
+            )
+        }
     }
-    Caption("Яркость действует только при выключенной автояркости.")
+    Caption(
+        if (on) "Яркость действует только при выключенной автояркости."
+        else "Сейчас DPI и яркость общие для обоих экранов, как в настройках системы."
+    )
 }
 
 @Composable
