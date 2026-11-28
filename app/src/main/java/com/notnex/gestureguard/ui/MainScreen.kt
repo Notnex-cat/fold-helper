@@ -12,7 +12,8 @@ import androidx.compose.ui.semantics.Role
 import com.notnex.gestureguard.Animations
 import com.notnex.gestureguard.R
 import com.notnex.gestureguard.StatusIcons
-import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -268,7 +269,7 @@ private fun AnimationSlider(title: String, description: String, scale: Float, on
     InfoRow(title, scaleLabel(level))
     Text(
         description,
-        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).offset(y = (-6).dp),
+        Modifier.padding(start = 20.dp, end = 20.dp).pullUp(6.dp),
         color = LocalOneColors.current.secondary,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -279,8 +280,16 @@ private fun AnimationSlider(title: String, description: String, scale: Float, on
         // Целые сотые, чтобы в систему не попало 0.85000004
         onChange = { level = (it / Animations.STEP).roundToInt() * (Animations.STEP * 100).roundToInt() / 100f },
         onFinished = { onSet(level) },
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+        // У ползунка высота под палец больше видимой дорожки: подтягиваем его к описанию
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).pullUp(7.dp),
     )
+}
+
+/** Сдвигает элемент вверх и уменьшает занятое им место на ту же величину, в отличие от offset. */
+private fun Modifier.pullUp(amount: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val shift = amount.roundToPx()
+    layout(placeable.width, (placeable.height - shift).coerceAtLeast(0)) { placeable.place(0, -shift) }
 }
 
 @Composable
