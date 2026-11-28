@@ -12,12 +12,15 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.text.format.DateFormat
+import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +36,16 @@ import kotlin.concurrent.thread
 
 /** Связывает экран настроек на Compose с остальным приложением. */
 class MainActivity : ComponentActivity(), Actions {
+
+    /** Считается в фоне: опрос всех пакетов на главном потоке тормозил бы экран. */
+    private var disabledApps: Int? = null
+
+    private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) saveSettings(uri)
+    }
+    private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) loadSettings(uri)
+    }
 
     /** Растёт после каждого изменения: по нему экран перечитывает настройки. */
     private var refresh by mutableIntStateOf(0)
@@ -99,6 +112,50 @@ class MainActivity : ComponentActivity(), Actions {
         val app = applicationContext
         // Запреты интернета могли остаться в системе от прошлой установки
         thread { if (NetBlock.sync(app)) runOnUiThread { if (!isDestroyed) reload() } }
+        countDisabled()
+    }
+
+    private fun countDisabled() {
+        val app = applicationContext
+        thread {
+            val count = AppDisable.disabled(app).size
+            runOnUiThread {
+                if (isDestroyed || count == disabledApps) return@runOnUiThread
+                disabledApps = count
+                reload()
+            }
+        }
+    }
+
+    override fun exportSettings() {
+        exportFile.launch("FoldHelper-${DateFormat.format("yyyy-MM-dd", System.currentTimeMillis())}.json")
+    }
+
+    override fun importSettings() {
+        importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+    }
+
+    private fun saveSettings(uri: Uri) {
+        val error = try {
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.export(this).toByteArray()) }
+            null
+        } catch (e: Exception) {
+            Log.e(TAG, "export failed", e)
+            "Не удалось сохранить: ${e.message}"
+        }
+        toast(error ?: "Настройки сохранены")
+    }
+
+    private fun loadSettings(uri: Uri) {
+        val error = try {
+            val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+            Backup.import(this, text)
+        } catch (e: Exception) {
+            Log.e(TAG, "import failed", e)
+            "Не удалось прочитать файл: ${e.message}"
+        }
+        toast(error ?: "Настройки загружены")
+        reload()
     }
 
     private fun reload() {
@@ -144,6 +201,7 @@ class MainActivity : ComponentActivity(), Actions {
             shizukuAllowed = running && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED,
             autoLinks = Links.isOn(this),
             linksStatus = prefs.getString(Key.LINKS_STATUS, null),
+            disabledApps = disabledApps,
             netBlocked = NetBlock.blocked(this),
             netWaitingReboot = NetBlock.waitingReboot(this),
         )
@@ -278,7 +336,7 @@ class MainActivity : ComponentActivity(), Actions {
         thread {
             val error = AppDisable.set(app, packageName, disabled)
             runOnUiThread {
-                if (error != null) toast(error)
+                if (error != null) toast(error) else countDisabled()
                 if (!isDestroyed) done(error == null)
             }
         }

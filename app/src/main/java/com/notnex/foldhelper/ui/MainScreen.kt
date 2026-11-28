@@ -101,6 +101,8 @@ data class UiState(
     val shizukuAllowed: Boolean,
     val autoLinks: Boolean,
     val linksStatus: String?,
+    /** Отключённых приложений; null — ещё не посчитано. */
+    val disabledApps: Int?,
     /** Пакеты, которым закрыт интернет. */
     val netBlocked: Set<String>,
     /** Открытые, но с интернетом только после перезагрузки. */
@@ -130,6 +132,8 @@ interface Actions {
     fun enableAllLinks()
     fun setNetBlocked(packageName: String, blocked: Boolean)
     fun setAppDisabled(packageName: String, disabled: Boolean, done: (Boolean) -> Unit)
+    fun exportSettings()
+    fun importSettings()
     fun addWidget()
 }
 
@@ -191,6 +195,10 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
                         }
                     }
                 },
+                actions = {
+                    // На главном экране: в разделе место справа занимать нечем, а меню там не к месту
+                    if (!inSection) SettingsMenu(actions)
+                },
                 expandedHeight = 168.dp,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = colors.background,
@@ -213,6 +221,43 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
                     else SectionContent(shown, state, refresh, actions)
                 }
             }
+        }
+    }
+}
+
+/** Три точки справа вверху: экспорт и импорт настроек. */
+@Composable
+private fun SettingsMenu(actions: Actions) {
+    val colors = LocalOneColors.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape)
+                .clickable(onClickLabel = "Меню", role = Role.Button) { open = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("⋮", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = colors.card,
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            DropdownMenuItem(
+                text = { Text("Экспорт настроек", color = colors.text) },
+                onClick = {
+                    open = false
+                    actions.exportSettings()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Импорт настроек", color = colors.text) },
+                onClick = {
+                    open = false
+                    actions.importSettings()
+                },
+            )
         }
     }
 }
@@ -265,7 +310,14 @@ private fun summary(section: Section, state: UiState): String = when (section) {
         !state.shizukuRunning -> "Закрыт ${state.netBlocked.size} · Shizuku не запущен"
         else -> "Закрыт приложениям: ${state.netBlocked.size}"
     }
-    Section.APPS -> if (state.shizukuRunning) "Только системные" else "Shizuku не запущен"
+    Section.APPS -> listOfNotNull(
+        when (state.disabledApps) {
+            null -> "Только системные"
+            0 -> "Ничего не отключено"
+            else -> "Отключено: ${state.disabledApps}"
+        },
+        "Shizuku не запущен".takeUnless { state.shizukuRunning },
+    ).joinToString(" · ")
     Section.BATTERY -> if (state.passThrough) "Питание мимо аккумулятора" else "Ёмкость и циклы"
 }
 
