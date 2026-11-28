@@ -33,6 +33,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LocalTextStyle
@@ -602,8 +604,7 @@ private fun AppsSection(state: UiState, actions: Actions) {
     OneCard { ShizukuRow(state, actions) }
     Caption(
         "Отключённое приложение не запускается и пропадает с рабочего стола, но остаётся в системе вместе " +
-            "с данными — включить его обратно можно здесь же. То же, что pm disable-user с компьютера. " +
-            "Только системные: свои приложения проще удалить."
+            "с данными — включить его обратно можно здесь же. То же, что pm disable-user с компьютера."
     )
     AppPicker(
         apps,
@@ -617,6 +618,52 @@ private fun AppsSection(state: UiState, actions: Actions) {
         SwitchRow(app.label, app.packageName in disabled, app.packageName, leading = { AppIcon(app.packageName) }) { off ->
             actions.setAppDisabled(app.packageName, off) { ok ->
                 if (ok) disabled = if (off) disabled + app.packageName else disabled - app.packageName
+            }
+        }
+    }
+}
+
+private enum class AppFilter(val title: String) {
+    ALL("Все"),
+    ENABLED("Включённые"),
+    DISABLED("Отключённые"),
+}
+
+/** Выпадающий фильтр справа от заголовка группы. */
+@Composable
+private fun FilterMenu(selected: AppFilter, onSelect: (AppFilter) -> Unit) {
+    val colors = LocalOneColors.current
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 10.dp, end = 8.dp)) {
+        Text(
+            "${selected.title} ▾",
+            color = colors.accent,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                .clickable(onClickLabel = "Фильтр", role = Role.DropdownList) { open = true }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = colors.card,
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            AppFilter.entries.forEach { item ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            item.title,
+                            color = if (item == selected) colors.accent else colors.text,
+                            fontWeight = if (item == selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        onSelect(item)
+                        open = false
+                    },
+                )
             }
         }
     }
@@ -649,10 +696,22 @@ private fun AppPicker(
     val (system, own) = found.partition { it.system }
 
     if (systemOnly) {
-        SectionTitle("Системные")
+        var filterName by rememberSaveable { mutableStateOf(AppFilter.ALL.name) }
+        val filter = AppFilter.valueOf(filterName)
+        val shown = system.filter {
+            when (filter) {
+                AppFilter.ALL -> true
+                AppFilter.ENABLED -> !isOn(it.packageName)
+                AppFilter.DISABLED -> isOn(it.packageName)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionTitle("Системные") }
+            FilterMenu(filter) { filterName = it.name }
+        }
         OneCard {
-            if (system.isEmpty()) InfoRow("Ничего не найдено")
-            system.forEachIndexed { index, app ->
+            if (shown.isEmpty()) InfoRow("Ничего не найдено")
+            shown.forEachIndexed { index, app ->
                 if (index > 0) RowDivider()
                 row(app)
             }
