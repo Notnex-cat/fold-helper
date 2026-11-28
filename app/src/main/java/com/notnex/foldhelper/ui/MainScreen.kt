@@ -265,7 +265,7 @@ private fun summary(section: Section, state: UiState): String = when (section) {
         !state.shizukuRunning -> "Закрыт ${state.netBlocked.size} · Shizuku не запущен"
         else -> "Закрыт приложениям: ${state.netBlocked.size}"
     }
-    Section.APPS -> if (state.shizukuRunning) "Как pm disable-user с компьютера" else "Shizuku не запущен"
+    Section.APPS -> if (state.shizukuRunning) "Только системные" else "Shizuku не запущен"
     Section.BATTERY -> if (state.passThrough) "Питание мимо аккумулятора" else "Ёмкость и циклы"
 }
 
@@ -604,7 +604,7 @@ private fun AppsSection(state: UiState, actions: Actions) {
     OneCard { ShizukuRow(state, actions) }
     Caption(
         "Отключённое приложение не запускается и пропадает с рабочего стола, но остаётся в системе вместе " +
-            "с данными — включить его обратно можно здесь же. То же, что pm disable-user с компьютера."
+            "с данными — включить его обратно можно здесь же."
     )
     AppPicker(
         apps,
