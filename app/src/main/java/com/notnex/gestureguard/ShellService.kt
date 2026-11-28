@@ -2,7 +2,7 @@ package com.notnex.gestureguard
 
 import kotlin.system.exitProcess
 
-/** Работает в процессе Shizuku с правами shell. Умеет ровно две команды. */
+/** Работает в процессе Shizuku с правами shell. Умеет ровно три команды. */
 class ShellService : IShellService.Stub() {
 
     override fun destroy() {
@@ -23,5 +23,14 @@ class ShellService : IShellService.Stub() {
             val dump = process.inputStream.bufferedReader().readText()
             process.waitFor()
             dump
+        }
+
+    // Закрытую системную настройку приложению менять нельзя, а shell можно
+    override fun setBatteryBackground(shown: Boolean): Int =
+        ProcessBuilder(
+            "settings", "put", "system", "show_battery_background", if (shown) "1" else "0"
+        ).redirectErrorStream(true).start().let { process ->
+            process.inputStream.readBytes()
+            process.waitFor()
         }
 }

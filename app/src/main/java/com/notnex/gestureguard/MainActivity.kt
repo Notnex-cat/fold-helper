@@ -176,8 +176,19 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     override fun setBatteryBackground(shown: Boolean) {
-        BatteryBackground.set(this, shown)
-        reload()
+        val app = applicationContext
+        thread {
+            val error = try {
+                BatteryBackground.set(app, shown)
+                null
+            } catch (e: ShellUnavailable) {
+                "${e.message}: фон батареи меняется через Shizuku"
+            }
+            runOnUiThread {
+                if (error != null) toast(error)
+                reload()
+            }
+        }
     }
 
     override fun addTile() {

@@ -335,7 +335,7 @@ private fun StatusBarSection(state: UiState, actions: Actions) {
     OneCard {
         SwitchRow("Скорость сети", state.netSpeed, "Как в QuickStar из Good Lock", actions::setNetSpeed)
         RowDivider()
-        SwitchRow("Отключить фон батареи", !state.batteryBackground, "Вместо пилюли — просто процент заряда") { off ->
+        SwitchRow("Отключить фон батареи", !state.batteryBackground, "Вместо пилюли — просто процент заряда. Нужен Shizuku") { off ->
             actions.setBatteryBackground(!off)
         }
     }
