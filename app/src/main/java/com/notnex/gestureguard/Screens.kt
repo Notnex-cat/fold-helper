@@ -57,7 +57,10 @@ object Screens {
         if (!isOn(context)) return
         val prefs = prefs(context)
         val screen = current(context)
-        if (!force && prefs.getString(Key.LAST_SCREEN, null) == screen) return
+        val previous = prefs.getString(Key.LAST_SCREEN, null)
+        if (!force && previous == screen) return
+        // Яркость у телефона одна на оба экрана: пока не применили свою, это ещё яркость прежнего экрана
+        if (!force && previous != null) captureBrightness(context, previous)
         prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
         remember(context, screen)
 
@@ -68,6 +71,26 @@ object Screens {
             Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
         }
         Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
+    }
+
+    /** При открытии приложения: яркость, выставленная из шторки, становится яркостью этого экрана. */
+    fun captureCurrent(context: Context) {
+        val screen = current(context)
+        if (prefs(context).getString(Key.LAST_SCREEN, null) == screen) captureBrightness(context, screen)
+    }
+
+    /** Запоминает текущую яркость для экрана, если у него включена «Своя яркость» и автояркость выключена. */
+    private fun captureBrightness(context: Context, screen: String) {
+        val prefs = prefs(context)
+        if (!isOn(context) || prefs.getInt(brightnessKey(screen), 0) <= 0) return
+        val resolver = context.contentResolver
+        val auto = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) ==
+            Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+        if (auto) return
+        val brightness = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 0).coerceIn(1, 255)
+        if (prefs.getInt(brightnessKey(screen), 0) == brightness) return
+        prefs.edit().putInt(brightnessKey(screen), brightness).apply()
+        Log.i(TAG, "screen $screen: brightness taken from system = $brightness")
     }
 
     /** Повторная установка того же DPI перерисовала бы все приложения, поэтому сначала сравниваем. */
