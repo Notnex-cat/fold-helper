@@ -1,0 +1,23 @@
+package com.notnex.gestureguard
+
+import android.content.Context
+import android.provider.Settings
+import android.util.Log
+
+/**
+ * Закрытые системные настройки. Современным приложениям система их менять не даёт
+ * («You cannot change private secure settings»), а приложению с targetSdk 22 — даёт
+ * обычным WRITE_SETTINGS. Поэтому Fold Helper собран под старый targetSdk.
+ */
+object SystemSettings {
+    fun getInt(context: Context, key: String, default: Int): Int =
+        Settings.System.getInt(context.contentResolver, key, default)
+
+    /** false — запись не удалась: значит, приложение собрано под новый targetSdk или нет разрешения. */
+    fun putInt(context: Context, key: String, value: Int): Boolean = try {
+        Settings.System.putInt(context.contentResolver, key, value) && getInt(context, key, -1) == value
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "no access to $key", e)
+        false
+    }
+}

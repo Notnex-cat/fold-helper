@@ -7,6 +7,4 @@ interface IShellService {
     int allowAllLinks(String packageName, int userId) = 1;
 
     String batteryDump() = 2;
-
-    int setBatteryBackground(boolean shown) = 3;
 }

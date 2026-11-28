@@ -10,9 +10,13 @@ android {
     defaultConfig {
         applicationId = "com.notnex.gestureguard"
         minSdk = 34
-        targetSdk = 36
-        versionCode = 13
-        versionName = "3.9"
+        // Намеренно старый targetSdk: только приложениям под Android 5.1 система ещё разрешает менять
+        // закрытые системные настройки (фон батареи, питание мимо аккумулятора) без Shizuku.
+        // Ставится через adb install --bypass-low-target-sdk-block
+        @Suppress("ExpiredTargetSdkVersion")
+        targetSdk = 22
+        versionCode = 15
+        versionName = "4.1"
     }
 
     buildTypes {
@@ -43,6 +47,11 @@ android {
     buildFeatures {
         aidl = true
         compose = true
+    }
+
+    lint {
+        // Старый targetSdk здесь намеренный
+        disable += setOf("ExpiredTargetSdkVersion", "OldTargetApi")
     }
 
     compileOptions {

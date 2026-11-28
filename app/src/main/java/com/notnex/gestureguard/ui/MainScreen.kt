@@ -73,6 +73,7 @@ data class UiState(
     val gestureHint: Boolean,
     val netSpeed: Boolean,
     val batteryBackground: Boolean,
+    val passThrough: Boolean,
     /** Окна, переходы, длительность анимаций. */
     val animationScales: List<Float>,
     /** Слоты строки состояния, которые сейчас скрыты. */
@@ -98,6 +99,7 @@ interface Actions {
     fun setGestureHint(shown: Boolean)
     fun setNetSpeed(shown: Boolean)
     fun setBatteryBackground(shown: Boolean)
+    fun setPassThrough(on: Boolean)
     fun setAnimationScale(index: Int, scale: Float)
     fun setIconHidden(icon: StatusIcons.Icon, hidden: Boolean)
     fun setAutoScreens(on: Boolean)
@@ -230,7 +232,7 @@ private fun summary(section: Section, state: UiState): String = when (section) {
         state.autoLinks -> "Включаются новым приложениям"
         else -> "Shizuku готов"
     }
-    Section.BATTERY -> "Ёмкость и циклы"
+    Section.BATTERY -> if (state.passThrough) "Питание мимо аккумулятора" else "Ёмкость и циклы"
 }
 
 private fun scaleLabel(scale: Float): String =
@@ -246,7 +248,7 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
         }
         Section.STATUS_BAR -> StatusBarSection(state, actions)
         Section.LINKS -> LinksSection(state, actions)
-        Section.BATTERY -> BatterySection(refresh, actions)
+        Section.BATTERY -> BatterySection(state, refresh, actions)
     }
 }
 
@@ -335,7 +337,7 @@ private fun StatusBarSection(state: UiState, actions: Actions) {
     OneCard {
         SwitchRow("Скорость сети", state.netSpeed, "Как в QuickStar из Good Lock", actions::setNetSpeed)
         RowDivider()
-        SwitchRow("Отключить фон батареи", !state.batteryBackground, "Вместо пилюли — просто процент заряда. Нужен Shizuku") { off ->
+        SwitchRow("Отключить фон батареи", !state.batteryBackground, "Вместо пилюли — просто процент заряда") { off ->
             actions.setBatteryBackground(!off)
         }
     }
@@ -515,12 +517,21 @@ private fun LinksSection(state: UiState, actions: Actions) {
 }
 
 @Composable
-private fun BatterySection(refresh: Int, actions: Actions) {
+private fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
     val context = LocalContext.current.applicationContext
     var health by remember { mutableStateOf<BatteryHealth?>(null) }
     LaunchedEffect(refresh) {
         health = withContext(Dispatchers.IO) { BatteryHealth.read(context) }
     }
+    OneCard {
+        SwitchRow(
+            "Питание мимо аккумулятора",
+            state.passThrough,
+            "Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается",
+            actions::setPassThrough,
+        )
+    }
+    Spacer(Modifier.height(12.dp))
     OneCard {
         Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Stat(health?.asocText ?: "…", "Ёмкость (ASOC)", Modifier.weight(1f))

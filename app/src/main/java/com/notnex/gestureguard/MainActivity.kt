@@ -120,6 +120,7 @@ class MainActivity : ComponentActivity(), Actions {
             gestureHint = GestureHint.isShown(this),
             netSpeed = NetSpeed.isShown(this),
             batteryBackground = BatteryBackground.isShown(this),
+            passThrough = PassThrough.isOn(this),
             animationScales = Animations.read(this),
             hiddenIcons = StatusIcons.hidden(this),
             autoScreens = Screens.isOn(this),
@@ -176,20 +177,15 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     override fun setBatteryBackground(shown: Boolean) {
-        val app = applicationContext
-        thread {
-            val error = try {
-                BatteryBackground.set(app, shown)
-                null
-            } catch (e: ShellUnavailable) {
-                "${e.message}: фон батареи меняется через Shizuku"
-            }
-            runOnUiThread {
-                if (error != null) toast(error)
-                reload()
-            }
-        }
+        if (!BatteryBackground.set(this, shown)) toast("Не удалось изменить фон батареи")
+        reload()
     }
+
+    override fun setPassThrough(on: Boolean) {
+        if (!PassThrough.set(this, on)) toast("Не удалось изменить питание")
+        reload()
+    }
+
 
     override fun addTile() {
         getSystemService(StatusBarManager::class.java).requestAddTileService(
