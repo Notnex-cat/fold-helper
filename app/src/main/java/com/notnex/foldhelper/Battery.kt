@@ -12,6 +12,7 @@ import android.os.BatteryManager
 import android.text.format.DateFormat
 import android.util.Log
 import android.widget.RemoteViews
+import rikka.shizuku.Shizuku
 import kotlin.concurrent.thread
 
 /**
@@ -30,13 +31,14 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
         /** BatteryManager.BATTERY_PROPERTY_STATE_OF_HEALTH: системный API, в SDK скрыт. */
         private const val STATE_OF_HEALTH = 10
 
-        /** Свежие значения, а без Shizuku — последние сохранённые. Блокирует поток. */
+        /** Свежие значения, а чего не прочитать — последние сохранённые. force — в обход кеша. Блокирует поток. */
         @Synchronized
-        fun read(context: Context): BatteryHealth {
-            // Экран и виджет часто спрашивают одновременно: износ за минуту не меняется
-            if (System.currentTimeMillis() - prefs(context).getLong(READ_AT, 0) < FRESH_MS) {
-                return saved(context)
-            }
+        fun read(context: Context, force: Boolean = false): BatteryHealth {
+            // Экран и виджет часто спрашивают одновременно: износ за минуту не меняется.
+            // Но если циклов нет, а Shizuku уже появился, ждать минуту незачем
+            val recent = System.currentTimeMillis() - prefs(context).getLong(READ_AT, 0) < FRESH_MS
+            val missingCycles = prefs(context).getInt(CYCLES, -1) < 0 && Shizuku.pingBinder()
+            if (!force && recent && !missingCycles) return saved(context)
             val edit = prefs(context).edit()
             var fresh = false
             ownAsoc(context)?.let {

@@ -40,6 +40,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.notnex.foldhelper.BatteryWidget
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.Image
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
@@ -633,8 +635,16 @@ private fun AppIcon(packageName: String) {
 private fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
     val context = LocalContext.current.applicationContext
     var health by remember { mutableStateOf<BatteryHealth?>(null) }
+    var manual by remember { mutableIntStateOf(0) }
     LaunchedEffect(refresh) {
         health = withContext(Dispatchers.IO) { BatteryHealth.read(context) }
+    }
+    // Нажатие на карточку: перечитать сразу, например после запуска Shizuku
+    LaunchedEffect(manual) {
+        if (manual == 0) return@LaunchedEffect
+        health = null
+        health = withContext(Dispatchers.IO) { BatteryHealth.read(context, force = true) }
+        BatteryWidget.refresh(context)
     }
     OneCard {
         SwitchRow(
@@ -648,7 +658,11 @@ private fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
     }
     Spacer(Modifier.height(12.dp))
     OneCard {
-        Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClickLabel = "Обновить", role = Role.Button) { manual++ }
+                .padding(vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Stat(health?.asocText ?: "…", "Ёмкость (ASOC)", Modifier.weight(1f))
             VerticalDivider()
             Stat(health?.cyclesText ?: "…", "Циклов", Modifier.weight(1f))
