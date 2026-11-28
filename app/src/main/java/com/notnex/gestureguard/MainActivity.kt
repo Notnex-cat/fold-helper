@@ -120,6 +120,7 @@ class MainActivity : ComponentActivity(), Actions {
             gestureHint = GestureHint.isShown(this),
             netSpeed = NetSpeed.isShown(this),
             animationScales = Animations.read(this),
+            hiddenIcons = StatusIcons.hidden(this),
             autoScreens = Screens.isOn(this),
             here = here,
             widthPx = mode.physicalWidth,
@@ -165,6 +166,11 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setAnimationScale(index: Int, scale: Float) {
         Animations.set(this, index, scale)
+        reload()
+    }
+
+    override fun setIconHidden(icon: StatusIcons.Icon, hidden: Boolean) {
+        StatusIcons.set(this, icon, hidden)
         reload()
     }
 

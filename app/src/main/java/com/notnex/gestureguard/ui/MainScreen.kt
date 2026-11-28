@@ -11,6 +11,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import com.notnex.gestureguard.Animations
 import com.notnex.gestureguard.R
+import com.notnex.gestureguard.StatusIcons
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +73,8 @@ data class UiState(
     val netSpeed: Boolean,
     /** Окна, переходы, длительность анимаций. */
     val animationScales: List<Float>,
+    /** Слоты строки состояния, которые сейчас скрыты. */
+    val hiddenIcons: Set<String>,
     val autoScreens: Boolean,
     val here: String,
     val widthPx: Int,
@@ -92,6 +96,7 @@ interface Actions {
     fun setGestureHint(shown: Boolean)
     fun setNetSpeed(shown: Boolean)
     fun setAnimationScale(index: Int, scale: Float)
+    fun setIconHidden(icon: StatusIcons.Icon, hidden: Boolean)
     fun setAutoScreens(on: Boolean)
     fun applyDpi(screen: String, text: String, range: IntRange)
     fun resetDpi(screen: String)
@@ -210,7 +215,13 @@ private fun summary(section: Section, state: UiState): String = when (section) {
         if (state.gestureHint) "полоска видна" else "полоска скрыта",
     ).joinToString(" · ")
     Section.DISPLAY -> "Анимации ${scaleLabel(state.animationScales.last())} · DPI ${state.currentDpi}"
-    Section.STATUS_BAR -> if (state.netSpeed) "Скорость сети показана" else "Скорость сети скрыта"
+    Section.STATUS_BAR -> {
+        val hidden = StatusIcons.ALL.count { StatusIcons.isHidden(state.hiddenIcons, it) }
+        listOf(
+            if (state.netSpeed) "Скорость сети показана" else "Скорость сети скрыта",
+            if (hidden > 0) "скрыто значков: $hidden" else "все значки видны",
+        ).joinToString(" · ")
+    }
     Section.LINKS -> when {
         !state.shizukuRunning -> "Shizuku не запущен"
         state.autoLinks -> "Включаются новым приложениям"
@@ -242,17 +253,26 @@ private fun AnimationsSection(state: UiState, actions: Actions) {
     OneCard {
         state.animationScales.forEachIndexed { index, scale ->
             if (index > 0) RowDivider()
-            AnimationSlider(Animations.TITLES[index], scale) { actions.setAnimationScale(index, it) }
+            AnimationSlider(Animations.TITLES[index], Animations.DESCRIPTIONS[index], scale) {
+                actions.setAnimationScale(index, it)
+            }
         }
     }
     Caption("Меньше — быстрее, 0 — без анимаций. Без них некоторые приложения теряют индикаторы загрузки.")
 }
 
 @Composable
-private fun AnimationSlider(title: String, scale: Float, onSet: (Float) -> Unit) {
+private fun AnimationSlider(title: String, description: String, scale: Float, onSet: (Float) -> Unit) {
     // Пока палец на ползунке, значение живёт здесь, а в систему пишется по отпусканию
     var level by remember(scale) { mutableFloatStateOf(scale.coerceIn(0f, Animations.MAX)) }
     InfoRow(title, scaleLabel(level))
+    Text(
+        description,
+        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).offset(y = (-6).dp),
+        color = LocalOneColors.current.secondary,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    )
     OneSlider(
         value = level,
         range = 0f..Animations.MAX,
@@ -304,6 +324,14 @@ private fun StatusBarSection(state: UiState, actions: Actions) {
     OneCard {
         SwitchRow("Скорость сети", state.netSpeed, "Как в QuickStar из Good Lock", actions::setNetSpeed)
     }
+    SectionTitle("Скрыть значки")
+    OneCard {
+        StatusIcons.ALL.forEachIndexed { index, icon ->
+            if (index > 0) RowDivider()
+            SwitchRow(icon.title, StatusIcons.isHidden(state.hiddenIcons, icon)) { actions.setIconHidden(icon, it) }
+        }
+    }
+    Caption("Включённый переключатель прячет значок, даже когда тот должен появиться.")
 }
 
 @Composable

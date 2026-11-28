@@ -18,6 +18,7 @@
 | Жест «назад» слева выключен | Fold при каждой смене экрана сбрасывает чувствительность левого края, приложение возвращает 0. Плитка в шторке включает и выключает это одним касанием | [`Guard.kt`](app/src/main/java/com/notnex/gestureguard/Guard.kt), [`GuardTileService.kt`](app/src/main/java/com/notnex/gestureguard/GuardTileService.kt) |
 | Скрыть полоску внизу | Системная настройка `navigation_bar_gesture_hint`, как в NavStar | [`GestureHint.kt`](app/src/main/java/com/notnex/gestureguard/GestureHint.kt) |
 | Скорость сети в строке состояния | Системная настройка `quickstar_indicator_show_netspeed`, как в QuickStar | [`NetSpeed.kt`](app/src/main/java/com/notnex/gestureguard/NetSpeed.kt) |
+| Скрыть значки в строке состояния | Будильник, звук, VPN, Wi-Fi, Bluetooth, NFC и ещё два десятка — через `icon_blacklist` | [`StatusIcons.kt`](app/src/main/java/com/notnex/gestureguard/StatusIcons.kt) |
 | Свой DPI и своя яркость для каждого экрана | Применяются при складывании. Яркость из шторки запоминается для текущего экрана | [`Screens.kt`](app/src/main/java/com/notnex/gestureguard/Screens.kt), [`Density.kt`](app/src/main/java/com/notnex/gestureguard/Density.kt) |
 | Скорость анимаций | Три ползунка от 0 до 2×: окна, переходы, длительность анимаций — как в параметрах разработчика | [`Animations.kt`](app/src/main/java/com/notnex/gestureguard/Animations.kt) |
 | Ссылки открываются в приложениях | Новым и обновлённым приложениям включается «Открывать поддерживаемые ссылки» (нужен Shizuku) | [`Links.kt`](app/src/main/java/com/notnex/gestureguard/Links.kt) |
@@ -58,7 +59,7 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 
 | Разрешение | Зачем |
 |---|---|
-| `WRITE_SECURE_SETTINGS` (выдаётся через adb) | Жест слева, полоска внизу, скорость сети, скорость анимаций, DPI |
+| `WRITE_SECURE_SETTINGS` (выдаётся через adb) | Жест слева, полоска внизу, скорость сети, значки строки состояния, скорость анимаций, DPI |
 | `WRITE_SETTINGS` | Яркость экрана |
 | `RECEIVE_BOOT_COMPLETED` | Снова включить отслеживание после перезагрузки |
 | `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок |
