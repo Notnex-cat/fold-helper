@@ -114,6 +114,31 @@ object NetBlock {
     }
 
     /**
+     * Закрыть интернет сразу многим, одним подключением к Shizuku (восстановление из файла).
+     * Неустановленные пропускаются. Возвращает закрытые. Блокирует поток, бросает ShellUnavailable.
+     */
+    @Synchronized
+    fun blockAll(context: Context, names: Set<String>): Set<String> {
+        val targets = names.mapNotNull { name -> uidOf(context, name)?.let { name to it } }
+        if (targets.isEmpty()) return emptySet()
+        val done = mutableSetOf<String>()
+        Shell.use(context) { shell ->
+            check(shell.setNetworkChain(true) == 0) { "файрвол не включился" }
+            for ((name, uid) in targets) {
+                if (shell.setNetworking(name, false) == 0 && shell.setPersistentRule(uid, false)) done += name
+            }
+        }
+        val boot = bootCount(context)
+        prefs(context).edit().apply {
+            putStringSet(Key.NET_BLOCKED, blocked(context) + done)
+            done.forEach { putInt(Key.NET_SINCE_PREFIX + it, boot) }
+            putStringSet(Key.NET_PENDING, waitingReboot(context) - done)
+            putInt(Key.NET_PENDING_BOOT, boot)
+        }.apply()
+        return done
+    }
+
+    /**
      * Все приложения с доступом в интернет: свои и системные (без иконки на рабочем столе тоже). Блокирует поток.
      * Запрет ставится на uid, а не на пакет, поэтому в списке нет ядра системы (uid < 10000: закрыть сеть
      * uid 1000 — закрыть её самой системе, а uid 2000 — adb и Shizuku, и снять такое без перезагрузки

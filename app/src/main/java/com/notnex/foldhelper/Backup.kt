@@ -7,9 +7,9 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * Экспорт и импорт настроек в JSON-файл: настройки самого приложения (DPI и яркость по экранам, переключатели)
- * и системные значения, которыми оно управляет. Запреты интернета и отключённые приложения хранит система,
- * их переносить не нужно.
+ * Экспорт и импорт настроек в JSON-файл: настройки самого приложения (DPI и яркость по экранам, переключатели),
+ * системные значения, которыми оно управляет, а также отключённые приложения и запреты интернета —
+ * чтобы после сброса телефона импорт вернул всё как было. Последние два восстанавливает [Restore] через Shizuku.
  */
 object Backup {
     private const val APP = "Fold Helper"
@@ -48,6 +48,8 @@ object Backup {
             .put("version", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
             .put("prefs", saved)
             .put("system", system)
+            .put("disabled_apps", JSONArray(AppDisable.disabled(context).sorted()))
+            .put("net_blocked", JSONArray(NetBlock.blocked(context).sorted()))
             .toString(2)
     }
 
@@ -96,6 +98,15 @@ object Backup {
                 for (i in 0 until minOf(scales.length(), 3)) Animations.set(context, i, scales.getDouble(i).toFloat())
             }
         }
+
+        // Отключение и запреты интернета — в очередь: их применит Restore, когда будет Shizuku
+        fun list(name: String): Set<String> =
+            root.optJSONArray(name)?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet()
+        Restore.save(
+            context,
+            list("disabled_apps") - AppDisable.disabled(context),
+            list("net_blocked") - NetBlock.blocked(context),
+        )
 
         // Применить сразу: жест слева, DPI и яркость текущего экрана, проверку ссылок
         Guard.sync(context)

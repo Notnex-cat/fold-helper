@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.BatteryHealth
+import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.AppDisable
 import com.notnex.foldhelper.AppList
 import com.notnex.foldhelper.AppEntry
@@ -103,6 +104,10 @@ data class UiState(
     val linksStatus: String?,
     /** Отключённых приложений; null — ещё не посчитано. */
     val disabledApps: Int?,
+    /** Сколько ждёт восстановления из файла настроек и чего для этого не хватает. */
+    val restorePending: Int,
+    val restoreNeed: Restore.Need,
+    val restoring: Boolean,
     /** Пакеты, которым закрыт интернет. */
     val netBlocked: Set<String>,
     /** Открытые, но с интернетом только после перезагрузки. */
@@ -134,6 +139,8 @@ interface Actions {
     fun setAppDisabled(packageName: String, disabled: Boolean, done: (Boolean) -> Unit)
     fun exportSettings()
     fun importSettings()
+    fun installShizuku()
+    fun forgetRestore()
     fun addWidget()
 }
 
@@ -211,13 +218,13 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
             if (twoPane) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                    Pane(Modifier.weight(0.42f)) { SectionList(state, shown) { openName = it.name } }
+                    Pane(Modifier.weight(0.42f)) { SectionList(state, shown, actions) { openName = it.name } }
                     Spacer(Modifier.width(12.dp))
                     Pane(Modifier.weight(0.58f)) { SectionContent(shown!!, state, refresh, actions) }
                 }
             } else {
                 Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                    if (shown == null) SectionList(state, null) { openName = it.name }
+                    if (shown == null) SectionList(state, null, actions) { openName = it.name }
                     else SectionContent(shown, state, refresh, actions)
                 }
             }
@@ -277,8 +284,9 @@ private fun Pane(modifier: Modifier, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SectionList(state: UiState, selected: Section?, onOpen: (Section) -> Unit) {
+private fun SectionList(state: UiState, selected: Section?, actions: Actions, onOpen: (Section) -> Unit) {
     Permissions(state)
+    RestoreCard(state, actions)
     OneCard {
         Section.entries.forEachIndexed { index, section ->
             if (index > 0) RowDivider()
@@ -382,6 +390,41 @@ private fun Modifier.pullUp(amount: Dp): Modifier = layout { measurable, constra
     val placeable = measurable.measure(constraints)
     val shift = amount.roundToPx()
     layout(placeable.width, (placeable.height - shift).coerceAtLeast(0)) { placeable.place(0, -shift) }
+}
+
+/** После импорта: отключённые приложения и запреты интернета ждут Shizuku или установки самих приложений. */
+@Composable
+private fun RestoreCard(state: UiState, actions: Actions) {
+    if (state.restorePending == 0) return
+    val count = "${state.restorePending} ${plural(state.restorePending, "приложение", "приложения", "приложений")}"
+    OneCard {
+        val subtitle = when {
+            state.restoring -> "Восстанавливаю: $count…"
+            state.restoreNeed == Restore.Need.INSTALL_SHIZUKU -> "Чтобы отключить приложения и закрыть интернет ($count), нужен Shizuku"
+            state.restoreNeed == Restore.Need.START_SHIZUKU -> "Запустите Shizuku, и я верну остальное: $count"
+            state.restoreNeed == Restore.Need.ALLOW_SHIZUKU -> "Разрешите доступ к Shizuku, и я верну остальное: $count"
+            else -> "Ждут установки: $count. Верну, когда поставите их и откроете Fold Helper"
+        }
+        InfoRow("Восстановление настроек", subtitle) {
+            when (state.restoreNeed) {
+                Restore.Need.INSTALL_SHIZUKU -> PillButton("Установить", filled = true, onClick = actions::installShizuku)
+                Restore.Need.START_SHIZUKU -> PillButton("Открыть", filled = true, onClick = actions::openShizuku)
+                Restore.Need.ALLOW_SHIZUKU -> PillButton("Разрешить", filled = true, onClick = actions::requestShizuku)
+                else -> if (!state.restoring) PillButton("Забыть", onClick = actions::forgetRestore)
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
+private fun plural(n: Int, one: String, few: String, many: String): String {
+    val tens = n % 100
+    return when {
+        tens in 11..14 -> many
+        n % 10 == 1 -> one
+        n % 10 in 2..4 -> few
+        else -> many
+    }
 }
 
 @Composable

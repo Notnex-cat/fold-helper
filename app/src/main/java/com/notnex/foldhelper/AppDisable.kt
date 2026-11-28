@@ -46,6 +46,28 @@ object AppDisable {
             .mapTo(mutableSetOf()) { it.packageName }
     }
 
+    /**
+     * Отключить сразу многие, одним подключением к Shizuku (восстановление из файла). Неустановленные
+     * пропускаются. Возвращает отключённые, включая уже отключённые раньше. Блокирует поток, бросает ShellUnavailable.
+     */
+    fun disableAll(context: Context, names: Set<String>): Set<String> {
+        val pm = context.packageManager
+        val installed = names.filterTo(mutableSetOf()) { it !in CRITICAL && it != context.packageName && isInstalled(pm, it) }
+        val targets = installed.filterNot { isDisabled(pm, it) }
+        if (targets.isNotEmpty()) {
+            val userId = Process.myUid() / 100_000
+            Shell.use(context) { shell -> targets.forEach { shell.setAppEnabled(it, false, userId) } }
+        }
+        return installed.filterTo(mutableSetOf()) { isDisabled(pm, it) }
+    }
+
+    private fun isInstalled(pm: PackageManager, packageName: String): Boolean = try {
+        pm.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
     /** Блокирует поток. Возвращает текст ошибки или null. */
     fun set(context: Context, packageName: String, disable: Boolean): String? {
         if (packageName in CRITICAL) return "Это приложение отключать нельзя"

@@ -24,4 +24,7 @@ object Key {
     const val NET_SINCE_PREFIX = "net_since_"
     const val NET_PENDING = "net_pending"
     const val NET_PENDING_BOOT = "net_pending_boot"
+    /** Из файла настроек: отключить и закрыть интернет, как только будет Shizuku и сами приложения. */
+    const val RESTORE_DISABLE = "restore_disable"
+    const val RESTORE_NET = "restore_net"
 }

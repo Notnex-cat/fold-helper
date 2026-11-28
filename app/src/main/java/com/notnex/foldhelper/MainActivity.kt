@@ -63,8 +63,17 @@ class MainActivity : ComponentActivity(), Actions {
         override fun onDisplayRemoved(displayId: Int) = Unit
     }
 
-    private val shizukuPermission = Shizuku.OnRequestPermissionResultListener { _, _ -> reload() }
-    private val shizukuBinder = Shizuku.OnBinderReceivedListener { reload() }
+    private val shizukuPermission = Shizuku.OnRequestPermissionResultListener { _, _ ->
+        reload()
+        tryRestore()
+    }
+    private val shizukuBinder = Shizuku.OnBinderReceivedListener {
+        reload()
+        tryRestore()
+    }
+
+    /** Идёт восстановление из файла настроек. */
+    private var restoring = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,6 +122,52 @@ class MainActivity : ComponentActivity(), Actions {
         // Запреты интернета могли остаться в системе от прошлой установки
         thread { if (NetBlock.sync(app)) runOnUiThread { if (!isDestroyed) reload() } }
         countDisabled()
+        tryRestore()
+    }
+
+    /** Вернуть из очереди отключённые приложения и запреты интернета, если Shizuku уже готов. */
+    private fun tryRestore() {
+        if (restoring || Restore.need(this) != Restore.Need.READY || !Restore.anyInstalled(this)) return
+        restoring = true
+        reload()
+        val app = applicationContext
+        thread {
+            val message = try {
+                val done = Restore.run(app)
+                listOfNotNull(
+                    "Отключено приложений: ${done.disabled}".takeIf { done.disabled > 0 },
+                    "закрыт интернет: ${done.blocked}".takeIf { done.blocked > 0 },
+                    "ждут установки: ${done.left}".takeIf { done.left > 0 },
+                ).joinToString(", ").ifEmpty { null }
+            } catch (e: ShellUnavailable) {
+                e.message
+            } catch (e: Exception) {
+                Log.e(TAG, "restore failed", e)
+                "Не удалось восстановить: ${e.message}"
+            }
+            runOnUiThread {
+                restoring = false
+                if (isDestroyed) return@runOnUiThread
+                message?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() }
+                countDisabled()
+                reload()
+            }
+        }
+    }
+
+    override fun installShizuku() {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Restore.SHIZUKU}"))
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/RikkaApps/Shizuku/releases"))
+        try {
+            startActivity(market)
+        } catch (e: Exception) {
+            startActivity(web)
+        }
+    }
+
+    override fun forgetRestore() {
+        Restore.forget(this)
+        reload()
     }
 
     private fun countDisabled() {
@@ -156,6 +211,11 @@ class MainActivity : ComponentActivity(), Actions {
         }
         toast(error ?: "Настройки загружены")
         reload()
+        if (error == null) {
+            // Shizuku запущен, но без разрешения: сразу спросить, чтобы вернуть остальное
+            if (Restore.need(this) == Restore.Need.ALLOW_SHIZUKU) Shizuku.requestPermission(1)
+            tryRestore()
+        }
     }
 
     private fun reload() {
@@ -202,6 +262,9 @@ class MainActivity : ComponentActivity(), Actions {
             autoLinks = Links.isOn(this),
             linksStatus = prefs.getString(Key.LINKS_STATUS, null),
             disabledApps = disabledApps,
+            restorePending = Restore.pending(this),
+            restoreNeed = Restore.need(this),
+            restoring = restoring,
             netBlocked = NetBlock.blocked(this),
             netWaitingReboot = NetBlock.waitingReboot(this),
         )
