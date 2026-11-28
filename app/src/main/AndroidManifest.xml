@@ -15,7 +15,16 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Fold Helper"
+        android:resizeableActivity="true"
         android:theme="@style/Theme.GestureGuard">
+
+        <!--
+            Приложениям под старый Android система по умолчанию ограничивает вытянутость окна (около 1,86),
+            и на внешнем экране Fold (21:9) сверху и снизу оставались чёрные полосы
+        -->
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="4.0" />
 
         <activity
             android:name=".MainActivity"
@@ -44,6 +53,20 @@
             android:exported="true"
             android:icon="@drawable/ic_tile"
             android:label="Жест слева"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".PassThroughTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_power"
+            android:label="Прямое питание"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

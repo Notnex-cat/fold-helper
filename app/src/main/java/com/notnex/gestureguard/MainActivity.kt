@@ -192,12 +192,14 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
 
-    override fun addTile() {
+    override fun addTile() = requestTile(GuardTileService::class.java, "Жест слева", R.drawable.ic_tile)
+
+    override fun addPassThroughTile() =
+        requestTile(PassThroughTileService::class.java, "Прямое питание", R.drawable.ic_tile_power)
+
+    private fun requestTile(service: Class<*>, label: String, icon: Int) {
         getSystemService(StatusBarManager::class.java).requestAddTileService(
-            ComponentName(this, GuardTileService::class.java),
-            "Жест слева",
-            Icon.createWithResource(this, R.drawable.ic_tile),
-            mainExecutor,
+            ComponentName(this, service), label, Icon.createWithResource(this, icon), mainExecutor,
         ) {}
     }
 

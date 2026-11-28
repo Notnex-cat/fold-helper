@@ -105,6 +105,7 @@ data class ScreenState(val savedDpi: Int, val seenDpi: Int, val brightness: Int,
 interface Actions {
     fun setBlockLeft(on: Boolean)
     fun addTile()
+    fun addPassThroughTile()
     fun setGestureHint(shown: Boolean)
     fun setNetSpeed(shown: Boolean)
     fun setBatteryBackground(shown: Boolean)
@@ -642,6 +643,8 @@ private fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
             "Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается",
             actions::setPassThrough,
         )
+        RowDivider()
+        ActionRow("Добавить плитку в шторку", "Переключать прямое питание и зарядку через аккумулятор", actions::addPassThroughTile)
     }
     Spacer(Modifier.height(12.dp))
     OneCard {
