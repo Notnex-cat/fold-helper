@@ -59,10 +59,12 @@ object NetBlock {
         val pending = waitingReboot(context).toMutableSet()
         // Правило Samsung в ядре, только если оно уже было при последней загрузке
         val stuck = !block && prefs.getInt(sinceKey, boot) < boot
+        // Закрыли снова, пока старое правило ещё в ядре: оно никуда не делось, помним загрузку до этой
+        val since = if (packageName in pending) boot - 1 else boot
         if (block) pending -= packageName else if (stuck) pending += packageName
         prefs.edit().apply {
             putStringSet(Key.NET_BLOCKED, now)
-            if (block) putInt(sinceKey, boot) else remove(sinceKey)
+            if (block) putInt(sinceKey, since) else remove(sinceKey)
             putStringSet(Key.NET_PENDING, pending)
             putInt(Key.NET_PENDING_BOOT, boot)
         }.apply()
