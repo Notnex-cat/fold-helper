@@ -24,7 +24,7 @@
 | Скорость анимаций | Три ползунка от 0 до 2×: окна, переходы, длительность анимаций — как в параметрах разработчика | [`Animations.kt`](app/src/main/java/com/notnex/gestureguard/Animations.kt) |
 | Ссылки открываются в приложениях | Новым и обновлённым приложениям включается «Открывать поддерживаемые ссылки» (нужен Shizuku) | [`Links.kt`](app/src/main/java/com/notnex/gestureguard/Links.kt) |
 | Питание мимо аккумулятора | Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается, как «Приостановить подачу питания по USB» в Game Booster, но не только в играх. `pass_through` | [`PassThrough.kt`](app/src/main/java/com/notnex/gestureguard/PassThrough.kt) |
-| Интернет приложениям | Закрывает выбранным приложениям интернет полностью: Wi-Fi, мобильные данные, VPN. Системный файрвол, цепочка `OEM_DENY_3` через `cmd connectivity` (нужен Shizuku). После перезагрузки система правила забывает, приложение возвращает их само, как только запущен Shizuku | [`NetBlock.kt`](app/src/main/java/com/notnex/gestureguard/NetBlock.kt) |
+| Интернет приложениям | Закрывает выбранным приложениям, своим и системным, интернет полностью: Wi-Fi, мобильные данные, через VPN тоже. Два слоя через Shizuku: цепочка файрвола `OEM_DENY_3` (`cmd connectivity`) закрывает сразу, а правила Samsung `setFirewallRuleWifi` и `setFirewallRuleMobileData` система хранит и сама применяет при каждой загрузке, поэтому запрет остаётся после перезагрузки и без Shizuku. Ограничение Samsung: приложению, закрытому до последней перезагрузки, интернет вернётся только после следующей. Ядра системы (uid меньше 10000) и приложений с общим uid в списке нет | [`NetBlock.kt`](app/src/main/java/com/notnex/gestureguard/NetBlock.kt) |
 | Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете (нужен Shizuku) | [`Battery.kt`](app/src/main/java/com/notnex/gestureguard/Battery.kt) |
 
 Постоянно работающих служб нет. Система будит приложение через JobScheduler только тогда, когда меняется
@@ -72,13 +72,13 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 | `WRITE_SETTINGS` (выдаётся при установке) | Яркость экрана, фон значка батареи, питание мимо аккумулятора |
 | `RECEIVE_BOOT_COMPLETED` | Снова включить отслеживание после перезагрузки |
 | `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок, список приложений для запрета интернета |
-| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled` ([`ShellService.kt`](app/src/main/java/com/notnex/gestureguard/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
+| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/gestureguard/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
 
 ## Удаление
 
 Перед удалением выключите в приложении «Отключить жест "назад" слева» и «Отключить полоску внизу»
-и нажмите «Сбросить» в разделе DPI для каждого экрана, а в «Интернет приложениям» откройте всем доступ:
-системные настройки после удаления остаются как были. Запрет интернета сам снимется после перезагрузки.
+и нажмите «Сбросить» в разделе DPI для каждого экрана, а в «Интернет приложениям» откройте всем доступ
+и перезагрузите телефон: системные настройки и правила Samsung после удаления остаются как были.
 Если уже удалили:
 
 ```

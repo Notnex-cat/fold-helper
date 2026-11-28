@@ -40,6 +40,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -91,6 +95,8 @@ data class UiState(
     val linksStatus: String?,
     /** Пакеты, которым закрыт интернет. */
     val netBlocked: Set<String>,
+    /** Открытые, но с интернетом только после перезагрузки. */
+    val netWaitingReboot: Set<String>,
 )
 
 /** 0 в [savedDpi] и [brightness] означает «не менять»; seen — последние значения на самом экране. */
@@ -536,6 +542,8 @@ private fun LinksSection(state: UiState, actions: Actions) {
 private fun NetworkSection(state: UiState, actions: Actions) {
     val context = LocalContext.current.applicationContext
     var apps by remember { mutableStateOf<List<NetBlock.App>?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showSystem by rememberSaveable { mutableStateOf(false) }
     // Порядок задаётся один раз при открытии: иначе строка уезжала бы из-под пальца после переключения
     LaunchedEffect(Unit) {
         val blocked = state.netBlocked
@@ -545,22 +553,77 @@ private fun NetworkSection(state: UiState, actions: Actions) {
     }
     OneCard { ShizukuRow(state, actions) }
     Caption(
-        "Закрытое приложение не выходит в интернет ни по Wi-Fi, ни по мобильной сети. " +
-            "После перезагрузки запрет вернётся сам, как только запустите Shizuku."
+        "Закрытое приложение не выходит в интернет ни по Wi-Fi, ни по мобильной сети, ни через VPN. " +
+            "Запрет действует сразу и остаётся после перезагрузки, Shizuku нужен только для переключения. " +
+            "Приложению, закрытому до последней перезагрузки, интернет вернётся после следующей."
     )
-    SectionTitle("Без интернета")
+    Spacer(Modifier.height(8.dp))
+    SearchField(query, "Поиск приложений") { query = it }
+
+    val list = apps
+    if (list == null) {
+        Spacer(Modifier.height(12.dp))
+        OneCard { InfoRow("Загрузка…") }
+        return
+    }
+    val search = query.trim()
+    val found = if (search.isEmpty()) list else list.filter {
+        it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true)
+    }
+    val (system, own) = found.partition { it.system }
+
+    SectionTitle("Мои приложения")
     OneCard {
-        val list = apps
-        if (list == null) {
-            InfoRow("Загрузка…")
-        } else {
-            list.forEachIndexed { index, app ->
-                if (index > 0) RowDivider()
-                SwitchRow(app.label, app.packageName in state.netBlocked, app.packageName) {
-                    actions.setNetBlocked(app.packageName, it)
-                }
+        if (own.isEmpty()) InfoRow("Ничего не найдено")
+        own.forEachIndexed { index, app ->
+            if (index > 0) RowDivider()
+            NetAppRow(app, state, actions)
+        }
+    }
+
+    SectionTitle("Системные")
+    OneCard {
+        // При поиске совпадения среди системных видны сразу
+        val open = showSystem || search.isNotEmpty()
+        val closed = system.count { it.packageName in state.netBlocked }
+        if (search.isEmpty()) {
+            ExpandRow(
+                "Показать системные",
+                listOfNotNull("${system.size} приложений", "закрыто: $closed".takeIf { closed > 0 }).joinToString(" · "),
+                open,
+            ) { showSystem = !showSystem }
+        }
+        if (open) {
+            if (system.isEmpty()) InfoRow("Ничего не найдено")
+            system.forEachIndexed { index, app ->
+                if (index > 0 || search.isEmpty()) RowDivider()
+                NetAppRow(app, state, actions)
             }
         }
+    }
+    if (showSystem && search.isEmpty()) {
+        Caption("Ядро системы, Shizuku и приложения, которые делят uid с другими, сюда не попадают: их запрет задел бы саму систему или соседей.")
+    }
+}
+
+@Composable
+private fun NetAppRow(app: NetBlock.App, state: UiState, actions: Actions) {
+    val note = if (app.packageName in state.netWaitingReboot) "Интернет вернётся после перезагрузки" else app.packageName
+    SwitchRow(app.label, app.packageName in state.netBlocked, note, leading = { AppIcon(app.packageName) }) {
+        actions.setNetBlocked(app.packageName, it)
+    }
+}
+
+@Composable
+private fun AppIcon(packageName: String) {
+    val context = LocalContext.current.applicationContext
+    val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
+    var icon by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(packageName) {
+        icon = withContext(Dispatchers.IO) { NetBlock.icon(context, packageName, sizePx)?.asImageBitmap() }
+    }
+    Box(Modifier.size(40.dp)) {
+        icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
     }
 }
 

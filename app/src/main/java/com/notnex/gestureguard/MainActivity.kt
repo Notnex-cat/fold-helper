@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity(), Actions {
             autoLinks = Links.isOn(this),
             linksStatus = prefs.getString(Key.LINKS_STATUS, null),
             netBlocked = NetBlock.blocked(this),
+            netWaitingReboot = NetBlock.waitingReboot(this),
         )
     }
 

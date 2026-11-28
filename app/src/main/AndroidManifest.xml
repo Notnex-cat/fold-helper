@@ -12,7 +12,6 @@
 
 
     <application
-        android:name=".FoldHelperApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Fold Helper"

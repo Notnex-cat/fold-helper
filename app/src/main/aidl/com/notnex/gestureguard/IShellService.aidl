@@ -11,4 +11,6 @@ interface IShellService {
     int setNetworkChain(boolean enabled) = 3;
 
     int setNetworking(String packageName, boolean enabled) = 4;
+
+    boolean setPersistentRule(int uid, boolean allow) = 5;
 }

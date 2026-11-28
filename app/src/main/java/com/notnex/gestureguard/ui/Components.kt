@@ -2,6 +2,11 @@ package com.notnex.gestureguard.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,7 +124,17 @@ fun ActionRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
 }
 
 @Composable
-fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) =
+    SwitchRow(title, checked, subtitle, leading = null, onChange = onChange)
+
+@Composable
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    subtitle: String?,
+    leading: (@Composable () -> Unit)?,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
@@ -127,8 +142,59 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChang
             .padding(horizontal = RowPadding, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(16.dp))
+        }
         RowTexts(title, subtitle, LocalOneColors.current.secondary, Modifier.weight(1f).padding(end = 12.dp))
         OneSwitch(checked)
+    }
+}
+
+/** Заголовок сворачиваемой группы: стрелка показывает, раскрыта ли она. */
+@Composable
+fun ExpandRow(title: String, subtitle: String?, expanded: Boolean, onClick: () -> Unit) {
+    val turn by animateFloatAsState(if (expanded) 90f else 0f, label = "expand")
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp)
+            .padding(horizontal = RowPadding, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowTexts(title, subtitle, LocalOneColors.current.secondary, Modifier.weight(1f))
+        Text("›", color = LocalOneColors.current.secondary, fontSize = 24.sp, modifier = Modifier.rotate(turn))
+    }
+}
+
+/** Поле поиска в стиле One UI: скруглённая плашка с подсказкой и крестиком очистки. */
+@Composable
+fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
+    val colors = LocalOneColors.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(colors.card)
+            .heightIn(min = 52.dp).padding(start = RowPadding, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("⌕", color = colors.secondary, fontSize = 22.sp)
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(hint, color = colors.caption, fontSize = 17.sp)
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = colors.text, fontSize = 17.sp),
+                cursorBrush = SolidColor(colors.control),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Очистить", role = Role.Button) { onChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("×", color = colors.secondary, fontSize = 22.sp)
+            }
+        }
     }
 }
 

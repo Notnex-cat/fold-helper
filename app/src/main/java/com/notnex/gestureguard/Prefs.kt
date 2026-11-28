@@ -20,6 +20,8 @@ object Key {
     const val LINKS_SINCE = "links_since"
     const val LINKS_STATUS = "links_status"
     const val NET_BLOCKED = "net_blocked"
-    /** Загрузка, в которой правила файрвола уже стоят. */
-    const val NET_BOOT = "net_boot"
+    /** + пакет: номер загрузки, в которой приложению закрыли интернет. */
+    const val NET_SINCE_PREFIX = "net_since_"
+    const val NET_PENDING = "net_pending"
+    const val NET_PENDING_BOOT = "net_pending_boot"
 }

@@ -2,95 +2,111 @@ package com.notnex.gestureguard
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.content.pm.PackageManager
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
 
 /**
- * Полностью отключает приложениям интернет: Wi-Fi, мобильные данные, VPN — всё. Работает через
- * системный файрвол (цепочка OEM_DENY_3, `cmd connectivity`). Менять его может только shell,
- * поэтому нужен Shizuku на любом targetSdk. Система забывает правила после перезагрузки:
- * [restore] возвращает их один раз за загрузку, как только появится Shizuku.
+ * Полностью отключает приложениям интернет: Wi-Fi, мобильные данные, через VPN тоже. Два слоя, оба через Shizuku:
+ * - цепочка файрвола OEM_DENY_3 (`cmd connectivity`) закрывает сеть сразу, но живёт до перезагрузки;
+ * - правила Samsung «Wi-Fi» и «мобильные данные» система хранит сама и при загрузке применяет
+ *   от своего имени, поэтому запрет действует с первой секунды после перезагрузки, без Shizuku.
+ * Обратная сторона: применённое при загрузке правило Samsung снять может только система, тоже при
+ * загрузке. Приложению, закрытому до последней перезагрузки, интернет вернётся после следующей.
  */
 object NetBlock {
-    class App(val packageName: String, val label: String)
+    class App(val packageName: String, val label: String, val system: Boolean)
 
     fun blocked(context: Context): Set<String> =
         prefs(context).getStringSet(Key.NET_BLOCKED, null)?.toSet() ?: emptySet()
 
-    /** Удалённые приложения выпадают из списка: команда на несуществующий пакет падает. */
-    private fun installed(context: Context, names: Set<String>): Set<String> =
-        names.filterTo(mutableSetOf()) { uidOf(context, it) != null }
+    /** Открытые, но ещё без сети до перезагрузки. После перезагрузки список пуст. */
+    fun waitingReboot(context: Context): Set<String> {
+        val prefs = prefs(context)
+        if (prefs.getInt(Key.NET_PENDING_BOOT, -1) != bootCount(context)) return emptySet()
+        return prefs.getStringSet(Key.NET_PENDING, null)?.toSet() ?: emptySet()
+    }
 
-    /** Блокирует поток. Возвращает текст ошибки или null. */
+    /** Блокирует поток. Возвращает текст для пользователя или null, если сказать нечего. */
     @Synchronized
     fun set(context: Context, packageName: String, block: Boolean): String? {
-        val now = installed(context, blocked(context)).let { if (block) it + packageName else it - packageName }
-        return try {
-            Shell.use(context) { shell -> apply(shell, now, unblocked = packageName.takeUnless { block }) }
-            prefs(context).edit()
-                .putStringSet(Key.NET_BLOCKED, now)
-                .putInt(Key.NET_BOOT, bootCount(context))
-                .apply()
-            null
+        val uid = uidOf(context, packageName) ?: return "Приложение не установлено"
+        val boot = bootCount(context)
+        val prefs = prefs(context)
+        // Удалённые выпадают: их правила система стирает сама вместе с uid
+        val now = blocked(context).filterTo(mutableSetOf()) { uidOf(context, it) != null }
+            .also { if (block) it += packageName else it -= packageName }
+        try {
+            Shell.use(context) { shell ->
+                if (block) check(shell.setNetworkChain(true) == 0) { "файрвол не включился" }
+                check(shell.setNetworking(packageName, !block) == 0) { "файрвол не принял правило" }
+                check(shell.setPersistentRule(uid, !block)) { "система не сохранила правило" }
+                // Пустая цепочка ничего не делает; выключенной её держит и сама система
+                if (now.isEmpty()) shell.setNetworkChain(false)
+            }
         } catch (e: ShellUnavailable) {
-            e.message
+            return e.message
         } catch (e: Exception) {
             Log.e(TAG, "net block $packageName", e)
-            "Ошибка: ${e.message}"
+            return "Ошибка: ${e.message}"
         }
-    }
 
-    /** Блокирует поток. После перезагрузки правила пусты: вернуть их, если в этой загрузке ещё не возвращали. */
-    @Synchronized
-    fun restore(context: Context) {
-        val list = installed(context, blocked(context))
-        val boot = bootCount(context)
-        if (list.isEmpty() || prefs(context).getInt(Key.NET_BOOT, -1) == boot) return
-        try {
-            Shell.use(context) { shell -> apply(shell, list, unblocked = null) }
-            prefs(context).edit().putStringSet(Key.NET_BLOCKED, list).putInt(Key.NET_BOOT, boot).apply()
-            Log.i(TAG, "net block restored: ${list.size}")
-        } catch (e: Exception) {
-            Log.e(TAG, "net block restore", e)
-        }
-    }
-
-    /** Весь список сразу: так первая же правка после перезагрузки возвращает и остальные правила. */
-    private fun apply(shell: IShellService, list: Set<String>, unblocked: String?) {
-        if (list.isNotEmpty()) check(shell.setNetworkChain(true) == 0) { "файрвол не включился" }
-        for (name in list) check(shell.setNetworking(name, false) == 0) { "не удалось закрыть $name" }
-        if (unblocked != null) check(shell.setNetworking(unblocked, true) == 0) { "не удалось открыть $unblocked" }
-        // Пустая цепочка ничего не делает, но выключенной её оставляет и сама система
-        if (list.isEmpty()) shell.setNetworkChain(false)
+        val sinceKey = Key.NET_SINCE_PREFIX + packageName
+        val pending = waitingReboot(context).toMutableSet()
+        // Правило Samsung в ядре, только если оно уже было при последней загрузке
+        val stuck = !block && prefs.getInt(sinceKey, boot) < boot
+        if (block) pending -= packageName else if (stuck) pending += packageName
+        prefs.edit().apply {
+            putStringSet(Key.NET_BLOCKED, now)
+            if (block) putInt(sinceKey, boot) else remove(sinceKey)
+            putStringSet(Key.NET_PENDING, pending)
+            putInt(Key.NET_PENDING_BOOT, boot)
+        }.apply()
+        return if (stuck) "Интернет вернётся после перезагрузки" else null
     }
 
     /**
-     * Приложения с иконкой на рабочем столе и доступом в интернет. Блокирует поток.
-     * Запрет ставится на uid, а не на пакет, поэтому в списке нет системных uid (закрыть сеть uid 1000 —
-     * закрыть её самой системе), приложений с общим uid (запрет задел бы соседей) и Shizuku.
+     * Все приложения с доступом в интернет: свои и системные (без иконки на рабочем столе тоже). Блокирует поток.
+     * Запрет ставится на uid, а не на пакет, поэтому в списке нет ядра системы (uid < 10000: закрыть сеть
+     * uid 1000 — закрыть её самой системе, а uid 2000 — adb и Shizuku, и снять такое без перезагрузки
+     * уже нельзя), приложений, чей uid делят несколько пакетов (запрет задел бы соседей), и Shizuku.
      */
     fun apps(context: Context): List<App> {
         val pm = context.packageManager
-        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .map { it.activityInfo.packageName }
-            .toSet()
-            .filter { it != context.packageName && it != SHIZUKU }
-            .mapNotNull { name ->
-                try {
-                    val info = pm.getPackageInfo(name, 0)
-                    val app = info.applicationInfo ?: return@mapNotNull null
-                    if (app.uid < Process.FIRST_APPLICATION_UID || info.sharedUserId != null) return@mapNotNull null
-                    if (pm.checkPermission(Manifest.permission.INTERNET, name) != PackageManager.PERMISSION_GRANTED) {
-                        return@mapNotNull null
-                    }
-                    App(name, app.loadLabel(pm).toString())
-                } catch (e: PackageManager.NameNotFoundException) {
-                    null
-                }
+        return pm.getInstalledApplications(0)
+            .filter { app ->
+                app.packageName != context.packageName && app.packageName != SHIZUKU &&
+                    app.uid >= Process.FIRST_APPLICATION_UID &&
+                    // sharedUserId объявляют и одиночки (Firefox): важно, делит ли uid кто-то ещё
+                    (pm.getPackagesForUid(app.uid)?.size ?: 0) <= 1 &&
+                    pm.checkPermission(Manifest.permission.INTERNET, app.packageName) == PackageManager.PERMISSION_GRANTED
             }
+            .map { app ->
+                App(app.packageName, app.loadLabel(pm).toString(), system = isSystem(pm, app))
+            }
+    }
+
+    /** Системные — и прошивочные, и предустановки Samsung, которые можно удалить (их ставит omcagent). */
+    private fun isSystem(pm: PackageManager, app: ApplicationInfo): Boolean =
+        app.flags and ApplicationInfo.FLAG_SYSTEM != 0 || try {
+            pm.getInstallSourceInfo(app.packageName).installingPackageName == SAMSUNG_PRELOAD
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+
+    /** Иконка приложения нужного размера; null, если у приложения её нет. Блокирует поток. */
+    fun icon(context: Context, packageName: String, sizePx: Int): Bitmap? = try {
+        val drawable = context.packageManager.getApplicationIcon(packageName)
+        Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also { bitmap ->
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(Canvas(bitmap))
+        }
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
     }
 
     private fun uidOf(context: Context, name: String): Int? = try {
@@ -100,6 +116,7 @@ object NetBlock {
     }
 
     private const val SHIZUKU = "moe.shizuku.privileged.api"
+    private const val SAMSUNG_PRELOAD = "com.samsung.android.app.omcagent"
 
     private fun bootCount(context: Context): Int =
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
