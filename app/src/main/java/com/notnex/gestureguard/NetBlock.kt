@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Process
 import android.provider.Settings
 import android.util.Log
 
@@ -19,10 +20,14 @@ object NetBlock {
     fun blocked(context: Context): Set<String> =
         prefs(context).getStringSet(Key.NET_BLOCKED, null)?.toSet() ?: emptySet()
 
+    /** Удалённые приложения выпадают из списка: команда на несуществующий пакет падает. */
+    private fun installed(context: Context, names: Set<String>): Set<String> =
+        names.filterTo(mutableSetOf()) { uidOf(context, it) != null }
+
     /** Блокирует поток. Возвращает текст ошибки или null. */
     @Synchronized
     fun set(context: Context, packageName: String, block: Boolean): String? {
-        val now = blocked(context).let { if (block) it + packageName else it - packageName }
+        val now = installed(context, blocked(context)).let { if (block) it + packageName else it - packageName }
         return try {
             Shell.use(context) { shell -> apply(shell, now, unblocked = packageName.takeUnless { block }) }
             prefs(context).edit()
@@ -41,12 +46,12 @@ object NetBlock {
     /** Блокирует поток. После перезагрузки правила пусты: вернуть их, если в этой загрузке ещё не возвращали. */
     @Synchronized
     fun restore(context: Context) {
-        val list = blocked(context)
+        val list = installed(context, blocked(context))
         val boot = bootCount(context)
         if (list.isEmpty() || prefs(context).getInt(Key.NET_BOOT, -1) == boot) return
         try {
             Shell.use(context) { shell -> apply(shell, list, unblocked = null) }
-            prefs(context).edit().putInt(Key.NET_BOOT, boot).apply()
+            prefs(context).edit().putStringSet(Key.NET_BLOCKED, list).putInt(Key.NET_BOOT, boot).apply()
             Log.i(TAG, "net block restored: ${list.size}")
         } catch (e: Exception) {
             Log.e(TAG, "net block restore", e)
@@ -62,24 +67,39 @@ object NetBlock {
         if (list.isEmpty()) shell.setNetworkChain(false)
     }
 
-    /** Приложения с иконкой на рабочем столе и доступом в интернет, плюс уже закрытые. Блокирует поток. */
+    /**
+     * Приложения с иконкой на рабочем столе и доступом в интернет. Блокирует поток.
+     * Запрет ставится на uid, а не на пакет, поэтому в списке нет системных uid (закрыть сеть uid 1000 —
+     * закрыть её самой системе), приложений с общим uid (запрет задел бы соседей) и Shizuku.
+     */
     fun apps(context: Context): List<App> {
         val pm = context.packageManager
-        val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.activityInfo.packageName }
             .toSet()
-        val blocked = blocked(context)
-        return (launchable + blocked)
-            .filter { it != context.packageName }
-            .filter { it in blocked || pm.checkPermission(Manifest.permission.INTERNET, it) == PackageManager.PERMISSION_GRANTED }
+            .filter { it != context.packageName && it != SHIZUKU }
             .mapNotNull { name ->
                 try {
-                    App(name, pm.getApplicationInfo(name, 0).loadLabel(pm).toString())
+                    val info = pm.getPackageInfo(name, 0)
+                    val app = info.applicationInfo ?: return@mapNotNull null
+                    if (app.uid < Process.FIRST_APPLICATION_UID || info.sharedUserId != null) return@mapNotNull null
+                    if (pm.checkPermission(Manifest.permission.INTERNET, name) != PackageManager.PERMISSION_GRANTED) {
+                        return@mapNotNull null
+                    }
+                    App(name, app.loadLabel(pm).toString())
                 } catch (e: PackageManager.NameNotFoundException) {
                     null
                 }
             }
     }
+
+    private fun uidOf(context: Context, name: String): Int? = try {
+        context.packageManager.getApplicationInfo(name, 0).uid
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    private const val SHIZUKU = "moe.shizuku.privileged.api"
 
     private fun bootCount(context: Context): Int =
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
