@@ -29,7 +29,7 @@
 
             <TextView
                 style="@style/WidgetLabel"
-                android:text="Ёмкость" />
+                android:text="@string/widget_capacity" />
         </LinearLayout>
 
         <LinearLayout
@@ -45,7 +45,7 @@
 
             <TextView
                 style="@style/WidgetLabel"
-                android:text="Циклов" />
+                android:text="@string/battery_cycles" />
         </LinearLayout>
     </LinearLayout>
 

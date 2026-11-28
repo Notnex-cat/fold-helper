@@ -76,7 +76,7 @@ object NetBlock {
     /** Блокирует поток. Возвращает текст для пользователя или null, если сказать нечего. */
     @Synchronized
     fun set(context: Context, packageName: String, block: Boolean): String? {
-        val uid = uidOf(context, packageName) ?: return "Приложение не установлено"
+        val uid = uidOf(context, packageName) ?: return context.getString(R.string.app_not_installed)
         val boot = bootCount(context)
         val prefs = prefs(context)
         // Удалённые выпадают: их правила система стирает сама вместе с uid
@@ -84,9 +84,9 @@ object NetBlock {
             .also { if (block) it += packageName else it -= packageName }
         try {
             Shell.use(context) { shell ->
-                if (block) check(shell.setNetworkChain(true) == 0) { "файрвол не включился" }
-                check(shell.setNetworking(packageName, !block) == 0) { "файрвол не принял правило" }
-                check(shell.setPersistentRule(uid, !block)) { "система не сохранила правило" }
+                if (block) check(shell.setNetworkChain(true) == 0) { context.getString(R.string.firewall_off) }
+                check(shell.setNetworking(packageName, !block) == 0) { context.getString(R.string.firewall_rejected) }
+                check(shell.setPersistentRule(uid, !block)) { context.getString(R.string.rule_not_saved) }
                 // Пустая цепочка ничего не делает; выключенной её держит и сама система
                 if (now.isEmpty()) shell.setNetworkChain(false)
             }
@@ -94,7 +94,7 @@ object NetBlock {
             return e.message
         } catch (e: Exception) {
             Log.e(TAG, "net block $packageName", e)
-            return "Ошибка: ${e.message}"
+            return context.getString(R.string.error, e.message)
         }
 
         val sinceKey = Key.NET_SINCE_PREFIX + packageName
@@ -110,7 +110,7 @@ object NetBlock {
             putStringSet(Key.NET_PENDING, pending)
             putInt(Key.NET_PENDING_BOOT, boot)
         }.apply()
-        return if (stuck) "Интернет вернётся после перезагрузки" else null
+        return if (stuck) context.getString(R.string.net_after_reboot) else null
     }
 
     /**
@@ -123,7 +123,7 @@ object NetBlock {
         if (targets.isEmpty()) return emptySet()
         val done = mutableSetOf<String>()
         Shell.use(context) { shell ->
-            check(shell.setNetworkChain(true) == 0) { "файрвол не включился" }
+            check(shell.setNetworkChain(true) == 0) { context.getString(R.string.firewall_off) }
             for ((name, uid) in targets) {
                 if (shell.setNetworking(name, false) == 0 && shell.setPersistentRule(uid, false)) done += name
             }

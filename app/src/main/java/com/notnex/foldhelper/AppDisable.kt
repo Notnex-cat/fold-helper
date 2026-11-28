@@ -70,18 +70,18 @@ object AppDisable {
 
     /** Блокирует поток. Возвращает текст ошибки или null. */
     fun set(context: Context, packageName: String, disable: Boolean): String? {
-        if (packageName in CRITICAL) return "Это приложение отключать нельзя"
+        if (packageName in CRITICAL) return context.getString(R.string.app_critical)
         return try {
             val code = Shell.use(context) { it.setAppEnabled(packageName, !disable, Process.myUid() / 100_000) }
             when {
                 isDisabled(context.packageManager, packageName) == disable -> null
-                else -> "Система не изменила приложение (код $code)"
+                else -> context.getString(R.string.app_not_changed, code)
             }
         } catch (e: ShellUnavailable) {
             e.message
         } catch (e: Exception) {
             Log.e(TAG, "app disable $packageName", e)
-            "Ошибка: ${e.message}"
+            context.getString(R.string.error, e.message)
         }
     }
 

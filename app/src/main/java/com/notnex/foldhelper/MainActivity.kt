@@ -135,15 +135,15 @@ class MainActivity : ComponentActivity(), Actions {
             val message = try {
                 val done = Restore.run(app)
                 listOfNotNull(
-                    "Отключено приложений: ${done.disabled}".takeIf { done.disabled > 0 },
-                    "закрыт интернет: ${done.blocked}".takeIf { done.blocked > 0 },
-                    "ждут установки: ${done.left}".takeIf { done.left > 0 },
-                ).joinToString(", ").ifEmpty { null }
+                    app.getString(R.string.restore_done_disabled, done.disabled).takeIf { done.disabled > 0 },
+                    app.getString(R.string.restore_done_blocked, done.blocked).takeIf { done.blocked > 0 },
+                    app.getString(R.string.restore_done_left, done.left).takeIf { done.left > 0 },
+                ).joinToString(app.getString(R.string.list_separator)).ifEmpty { null }
             } catch (e: ShellUnavailable) {
                 e.message
             } catch (e: Exception) {
                 Log.e(TAG, "restore failed", e)
-                "Не удалось восстановить: ${e.message}"
+                app.getString(R.string.restore_failed, e.message)
             }
             runOnUiThread {
                 restoring = false
@@ -196,9 +196,9 @@ class MainActivity : ComponentActivity(), Actions {
             null
         } catch (e: Exception) {
             Log.e(TAG, "export failed", e)
-            "Не удалось сохранить: ${e.message}"
+            getString(R.string.export_failed, e.message)
         }
-        toast(error ?: "Настройки сохранены")
+        toast(error ?: getString(R.string.export_done))
     }
 
     private fun loadSettings(uri: Uri) {
@@ -207,9 +207,9 @@ class MainActivity : ComponentActivity(), Actions {
             Backup.import(this, text)
         } catch (e: Exception) {
             Log.e(TAG, "import failed", e)
-            "Не удалось прочитать файл: ${e.message}"
+            getString(R.string.import_failed, e.message)
         }
-        toast(error ?: "Настройки загружены")
+        toast(error ?: getString(R.string.import_done))
         reload()
         if (error == null) {
             // Shizuku запущен, но без разрешения: сразу спросить, чтобы вернуть остальное
@@ -303,20 +303,20 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     override fun setBatteryBackground(shown: Boolean) {
-        if (!BatteryBackground.set(this, shown)) toast("Не удалось изменить фон батареи")
+        if (!BatteryBackground.set(this, shown)) toast(getString(R.string.battery_background_failed))
         reload()
     }
 
     override fun setPassThrough(on: Boolean) {
-        if (!PassThrough.set(this, on)) toast("Не удалось изменить питание")
+        if (!PassThrough.set(this, on)) toast(getString(R.string.pass_through_failed))
         reload()
     }
 
 
-    override fun addTile() = requestTile(GuardTileService::class.java, "Жест слева", R.drawable.ic_tile)
+    override fun addTile() = requestTile(GuardTileService::class.java, getString(R.string.tile_left), R.drawable.ic_tile)
 
     override fun addPassThroughTile() =
-        requestTile(PassThroughTileService::class.java, "Прямое питание", R.drawable.ic_tile_power)
+        requestTile(PassThroughTileService::class.java, getString(R.string.tile_power), R.drawable.ic_tile_power)
 
     private fun requestTile(service: Class<*>, label: String, icon: Int) {
         getSystemService(StatusBarManager::class.java).requestAddTileService(
@@ -333,15 +333,15 @@ class MainActivity : ComponentActivity(), Actions {
     override fun applyDpi(screen: String, text: String, range: IntRange) {
         val value = text.toIntOrNull()
         if (value == null || value !in range) {
-            toast("Допустимо от ${range.first} до ${range.last}")
+            toast(getString(R.string.dpi_out_of_range, range.first, range.last))
             return
         }
         prefs(this).edit().putInt(Screens.dpiKey(screen), value).apply()
         when {
             screen == Screens.current(this) ->
-                if (!Screens.setDensity(value)) toast("Не удалось изменить DPI")
-            Screens.isOn(this) -> toast("Применится при переходе на этот экран")
-            else -> toast("Сохранено. Включите «Свои DPI и яркость для каждого экрана»")
+                if (!Screens.setDensity(value)) toast(getString(R.string.dpi_failed))
+            Screens.isOn(this) -> toast(getString(R.string.dpi_later))
+            else -> toast(getString(R.string.dpi_saved_off))
         }
         reload()
     }
@@ -353,10 +353,10 @@ class MainActivity : ComponentActivity(), Actions {
                 Density.reset()
             } catch (e: Exception) {
                 Log.e(TAG, "density reset failed", e)
-                toast("Не удалось сбросить DPI")
+                toast(getString(R.string.dpi_reset_failed))
             }
         } else {
-            toast("DPI этого экрана приложение больше не меняет")
+            toast(getString(R.string.dpi_reset_other))
         }
         reload()
     }
@@ -369,7 +369,7 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun openShizuku() {
         val launch = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-        if (launch == null) toast("Shizuku не установлен") else startActivity(launch)
+        if (launch == null) toast(getString(R.string.shizuku_not_installed)) else startActivity(launch)
     }
 
     override fun requestShizuku() {

@@ -13,12 +13,12 @@ object Animations {
     )
 
     /** Подписи в том же порядке, что и настройки. */
-    val TITLES = listOf("Окна", "Переходы", "Длительность анимаций")
+    val TITLES = listOf(R.string.anim_window, R.string.anim_transition, R.string.anim_duration)
 
     val DESCRIPTIONS = listOf(
-        "Появление и закрытие окон, диалогов и всплывающих меню",
-        "Переход между экранами и приложениями: открытие, закрытие, возврат назад",
-        "Анимации внутри приложений: кнопки, списки, индикаторы загрузки",
+        R.string.anim_window_note,
+        R.string.anim_transition_note,
+        R.string.anim_duration_note,
     )
 
     /** Шаг ползунка и предел: в параметрах разработчика тоже не больше 10, но выше 2 никто не ставит. */

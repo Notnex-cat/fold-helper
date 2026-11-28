@@ -1,5 +1,6 @@
 package com.notnex.foldhelper
 
+import androidx.annotation.StringRes
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
@@ -12,37 +13,37 @@ object StatusIcons {
     private const val KEY = "icon_blacklist"
 
     /** Название в интерфейсе и слоты SystemUI (из `config_statusBarIcons` на SM-F966B). Батареи нет: Samsung рисует её отдельно, и список скрытых на неё не действует. */
-    class Icon(val title: String, val slots: List<String>)
+    class Icon(@StringRes val title: Int, val slots: List<String>)
 
     val ALL = listOf(
-        Icon("Будильник", listOf("alarm_clock")),
-        Icon("Звук: вибрация и без звука", listOf("volume")),
-        Icon("Не беспокоить", listOf("zen")),
-        Icon("VPN", listOf("vpn")),
-        Icon("Wi-Fi", listOf("wifi")),
-        Icon("Мобильная сеть", listOf("mobile", "mobile2", "stacked_mobile")),
-        Icon("VoLTE и вызовы по Wi-Fi", listOf("ims_volte", "ims_volte2")),
-        Icon("Bluetooth", listOf("bluetooth")),
-        Icon("Bluetooth-устройство подключено", listOf("bluetooth_connected")),
-        Icon("NFC", listOf("nfc")),
-        Icon("Режим полёта", listOf("airplane")),
-        Icon("Точка доступа", listOf("hotspot")),
-        Icon("Bluetooth-модем", listOf("bt_tethering")),
-        Icon("Геолокация", listOf("location")),
-        Icon("Камера используется", listOf("camera")),
-        Icon("Микрофон используется", listOf("microphone")),
-        Icon("Микрофон выключен в звонке", listOf("mute")),
-        Icon("Громкая связь", listOf("speakerphone")),
-        Icon("Наушники", listOf("headset")),
-        Icon("Поворот экрана", listOf("rotate")),
-        Icon("Энергосбережение", listOf("power_saver")),
-        Icon("Экономия трафика", listOf("data_saver")),
-        Icon("Датчики выключены", listOf("sensors_off")),
-        Icon("Синхронизация", listOf("sync_active", "sync_failing")),
-        Icon("Запись экрана", listOf("screen_record")),
-        Icon("Трансляция экрана", listOf("cast")),
-        Icon("Рабочий профиль", listOf("managed_profile")),
-        Icon("Спутниковая связь", listOf("satellite")),
+        Icon(R.string.icon_alarm, listOf("alarm_clock")),
+        Icon(R.string.icon_volume, listOf("volume")),
+        Icon(R.string.icon_zen, listOf("zen")),
+        Icon(R.string.icon_vpn, listOf("vpn")),
+        Icon(R.string.icon_wifi, listOf("wifi")),
+        Icon(R.string.icon_mobile, listOf("mobile", "mobile2", "stacked_mobile")),
+        Icon(R.string.icon_volte, listOf("ims_volte", "ims_volte2")),
+        Icon(R.string.icon_bluetooth, listOf("bluetooth")),
+        Icon(R.string.icon_bluetooth_connected, listOf("bluetooth_connected")),
+        Icon(R.string.icon_nfc, listOf("nfc")),
+        Icon(R.string.icon_airplane, listOf("airplane")),
+        Icon(R.string.icon_hotspot, listOf("hotspot")),
+        Icon(R.string.icon_bt_tethering, listOf("bt_tethering")),
+        Icon(R.string.icon_location, listOf("location")),
+        Icon(R.string.icon_camera, listOf("camera")),
+        Icon(R.string.icon_microphone, listOf("microphone")),
+        Icon(R.string.icon_mute, listOf("mute")),
+        Icon(R.string.icon_speakerphone, listOf("speakerphone")),
+        Icon(R.string.icon_headset, listOf("headset")),
+        Icon(R.string.icon_rotate, listOf("rotate")),
+        Icon(R.string.icon_power_saver, listOf("power_saver")),
+        Icon(R.string.icon_data_saver, listOf("data_saver")),
+        Icon(R.string.icon_sensors_off, listOf("sensors_off")),
+        Icon(R.string.icon_sync, listOf("sync_active", "sync_failing")),
+        Icon(R.string.icon_screen_record, listOf("screen_record")),
+        Icon(R.string.icon_cast, listOf("cast")),
+        Icon(R.string.icon_managed_profile, listOf("managed_profile")),
+        Icon(R.string.icon_satellite, listOf("satellite")),
     )
 
     private fun read(context: Context): List<String> =

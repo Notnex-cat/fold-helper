@@ -43,6 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 import com.notnex.foldhelper.BatteryWidget
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.Image
@@ -148,14 +151,14 @@ interface Actions {
 }
 
 /** Разделы главного экрана, как в настройках One UI. */
-enum class Section(val title: String, val icon: Int, val tint: Long) {
-    GESTURES("Жесты", R.drawable.ic_cat_gestures, 0xFF3E91FF),
-    DISPLAY("Дисплей", R.drawable.ic_cat_display, 0xFF5AAE4B),
-    STATUS_BAR("Строка состояния", R.drawable.ic_cat_statusbar, 0xFF8C6BF1),
-    LINKS("Ссылки в приложениях", R.drawable.ic_cat_links, 0xFFF29A38),
-    NETWORK("Интернет приложениям", R.drawable.ic_cat_network, 0xFFE5534B),
-    APPS("Отключение приложений", R.drawable.ic_cat_apps, 0xFF6E7B8B),
-    BATTERY("Аккумулятор", R.drawable.ic_cat_battery, 0xFF34B78F),
+enum class Section(@StringRes val title: Int, val icon: Int, val tint: Long) {
+    GESTURES(R.string.section_gestures, R.drawable.ic_cat_gestures, 0xFF3E91FF),
+    DISPLAY(R.string.section_display, R.drawable.ic_cat_display, 0xFF5AAE4B),
+    STATUS_BAR(R.string.section_status_bar, R.drawable.ic_cat_statusbar, 0xFF8C6BF1),
+    LINKS(R.string.section_links, R.drawable.ic_cat_links, 0xFFF29A38),
+    NETWORK(R.string.section_network, R.drawable.ic_cat_network, 0xFFE5534B),
+    APPS(R.string.section_apps, R.drawable.ic_cat_apps, 0xFF6E7B8B),
+    BATTERY(R.string.section_battery, R.drawable.ic_cat_battery, 0xFF34B78F),
 }
 
 /** С этой ширины список разделов и открытый раздел стоят рядом, как в настройках на внутреннем экране. */
@@ -187,7 +190,7 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
             LargeTopAppBar(
                 title = {
                     Text(
-                        if (inSection) shown!!.title else "Fold Helper",
+                        if (inSection) stringResource(shown!!.title) else stringResource(R.string.app_name),
                         Modifier.fillMaxWidth().padding(end = 16.dp),
                         textAlign = if (inSection) TextAlign.Start else TextAlign.Center,
                         fontWeight = FontWeight.Bold,
@@ -198,7 +201,7 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
                     if (inSection) {
                         Box(
                             Modifier.size(48.dp).clip(CircleShape)
-                                .clickable(onClickLabel = "Назад", role = Role.Button) { openName = null },
+                                .clickable(onClickLabel = stringResource(R.string.back), role = Role.Button) { openName = null },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("‹", color = colors.text, fontSize = 34.sp)
@@ -243,7 +246,7 @@ private fun SettingsMenu(actions: Actions) {
     Box {
         Box(
             Modifier.size(48.dp).clip(CircleShape)
-                .clickable(onClickLabel = "Меню", role = Role.Button) { open = true },
+                .clickable(onClickLabel = stringResource(R.string.menu), role = Role.Button) { open = true },
             contentAlignment = Alignment.Center,
         ) {
             Text("⋮", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -255,14 +258,14 @@ private fun SettingsMenu(actions: Actions) {
             shape = RoundedCornerShape(20.dp),
         ) {
             DropdownMenuItem(
-                text = { Text("Экспорт настроек", color = colors.text) },
+                text = { Text(stringResource(R.string.menu_export), color = colors.text) },
                 onClick = {
                     open = false
                     actions.exportSettings()
                 },
             )
             DropdownMenuItem(
-                text = { Text("Импорт настроек", color = colors.text) },
+                text = { Text(stringResource(R.string.menu_import), color = colors.text) },
                 onClick = {
                     open = false
                     actions.importSettings()
@@ -298,42 +301,52 @@ private fun SectionList(state: UiState, selected: Section?, actions: Actions, on
     }
 }
 
-private fun summary(section: Section, state: UiState): String = when (section) {
-    Section.GESTURES -> listOf(
-        if (state.blockLeft) "Жест слева выключен" else "Жест слева работает",
-        if (state.gestureHint) "полоска видна" else "полоска скрыта",
-    ).joinToString(" · ")
-    Section.DISPLAY -> "Анимации ${scaleLabel(state.animationScales.last())} · DPI ${state.currentDpi}"
-    Section.STATUS_BAR -> {
-        val hidden = StatusIcons.ALL.count { StatusIcons.isHidden(state.hiddenIcons, it) }
-        listOf(
-            if (state.netSpeed) "Скорость сети показана" else "Скорость сети скрыта",
-            if (hidden > 0) "скрыто значков: $hidden" else "все значки видны",
-        ).joinToString(" · ")
+@Composable
+private fun summary(section: Section, state: UiState): String {
+    val separator = stringResource(R.string.separator)
+    return when (section) {
+        Section.GESTURES -> listOf(
+            stringResource(if (state.blockLeft) R.string.summary_left_off else R.string.summary_left_on),
+            stringResource(if (state.gestureHint) R.string.summary_hint_shown else R.string.summary_hint_hidden),
+        ).joinToString(separator)
+        Section.DISPLAY -> stringResource(R.string.summary_display, scaleLabel(state.animationScales.last()), state.currentDpi)
+        Section.STATUS_BAR -> {
+            val hidden = StatusIcons.ALL.count { StatusIcons.isHidden(state.hiddenIcons, it) }
+            listOf(
+                stringResource(if (state.netSpeed) R.string.summary_net_speed_shown else R.string.summary_net_speed_hidden),
+                if (hidden > 0) stringResource(R.string.summary_icons_hidden, hidden) else stringResource(R.string.summary_icons_all),
+            ).joinToString(separator)
+        }
+        Section.LINKS -> when {
+            !state.shizukuRunning -> stringResource(R.string.shizuku_not_running)
+            state.autoLinks -> stringResource(R.string.summary_links_auto)
+            else -> stringResource(R.string.shizuku_ready)
+        }
+        Section.NETWORK -> when {
+            state.netBlocked.isEmpty() -> stringResource(R.string.summary_net_none)
+            !state.shizukuRunning -> stringResource(R.string.summary_net_blocked_no_shizuku, state.netBlocked.size)
+            else -> stringResource(R.string.summary_net_blocked, state.netBlocked.size)
+        }
+        Section.APPS -> listOfNotNull(
+            when (state.disabledApps) {
+                null -> stringResource(R.string.summary_apps_system_only)
+                0 -> stringResource(R.string.summary_apps_none)
+                else -> stringResource(R.string.summary_apps_disabled, state.disabledApps)
+            },
+            stringResource(R.string.shizuku_not_running).takeUnless { state.shizukuRunning },
+        ).joinToString(separator)
+        Section.BATTERY ->
+            stringResource(if (state.passThrough) R.string.summary_battery_pass_through else R.string.summary_battery)
     }
-    Section.LINKS -> when {
-        !state.shizukuRunning -> "Shizuku не запущен"
-        state.autoLinks -> "Включаются новым приложениям"
-        else -> "Shizuku готов"
-    }
-    Section.NETWORK -> when {
-        state.netBlocked.isEmpty() -> "Всем разрешён"
-        !state.shizukuRunning -> "Закрыт ${state.netBlocked.size} · Shizuku не запущен"
-        else -> "Закрыт приложениям: ${state.netBlocked.size}"
-    }
-    Section.APPS -> listOfNotNull(
-        when (state.disabledApps) {
-            null -> "Только системные"
-            0 -> "Ничего не отключено"
-            else -> "Отключено: ${state.disabledApps}"
-        },
-        "Shizuku не запущен".takeUnless { state.shizukuRunning },
-    ).joinToString(" · ")
-    Section.BATTERY -> if (state.passThrough) "Питание мимо аккумулятора" else "Ёмкость и циклы"
 }
 
+@Composable
 private fun scaleLabel(scale: Float): String =
-    if (scale == 0f) "выкл" else "%.2f".format(scale).trimEnd('0').trimEnd(',', '.').replace('.', ',') + "×"
+    if (scale == 0f) {
+        stringResource(R.string.scale_off)
+    } else {
+        stringResource(R.string.scale_value, "%.2f".format(scale).trimEnd('0').trimEnd(',', '.').replace('.', ','))
+    }
 
 @Composable
 private fun SectionContent(section: Section, state: UiState, refresh: Int, actions: Actions) {
@@ -353,16 +366,16 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
 
 @Composable
 private fun AnimationsSection(state: UiState, actions: Actions) {
-    SectionTitle("Анимации")
+    SectionTitle(stringResource(R.string.animations))
     OneCard {
         state.animationScales.forEachIndexed { index, scale ->
             if (index > 0) RowDivider()
-            AnimationSlider(Animations.TITLES[index], Animations.DESCRIPTIONS[index], scale) {
+            AnimationSlider(stringResource(Animations.TITLES[index]), stringResource(Animations.DESCRIPTIONS[index]), scale) {
                 actions.setAnimationScale(index, it)
             }
         }
     }
-    Caption("Меньше — быстрее, 0 — без анимаций. Без них некоторые приложения теряют индикаторы загрузки.")
+    Caption(stringResource(R.string.animations_note))
 }
 
 @Composable
@@ -399,35 +412,25 @@ private fun Modifier.pullUp(amount: Dp): Modifier = layout { measurable, constra
 @Composable
 private fun RestoreCard(state: UiState, actions: Actions) {
     if (state.restorePending == 0) return
-    val count = "${state.restorePending} ${plural(state.restorePending, "приложение", "приложения", "приложений")}"
+    val count = pluralStringResource(R.plurals.apps_count, state.restorePending, state.restorePending)
     OneCard {
         val subtitle = when {
-            state.restoring -> "Восстанавливаю: $count…"
-            state.restoreNeed == Restore.Need.INSTALL_SHIZUKU -> "Чтобы отключить приложения и закрыть интернет ($count), нужен Shizuku"
-            state.restoreNeed == Restore.Need.START_SHIZUKU -> "Запустите Shizuku, и я верну остальное: $count"
-            state.restoreNeed == Restore.Need.ALLOW_SHIZUKU -> "Разрешите доступ к Shizuku, и я верну остальное: $count"
-            else -> "Ждут установки: $count. Верну, когда поставите их и откроете Fold Helper"
+            state.restoring -> stringResource(R.string.restore_running, count)
+            state.restoreNeed == Restore.Need.INSTALL_SHIZUKU -> stringResource(R.string.restore_install_shizuku, count)
+            state.restoreNeed == Restore.Need.START_SHIZUKU -> stringResource(R.string.restore_start_shizuku, count)
+            state.restoreNeed == Restore.Need.ALLOW_SHIZUKU -> stringResource(R.string.restore_allow_shizuku, count)
+            else -> stringResource(R.string.restore_waiting_install, count)
         }
-        InfoRow("Восстановление настроек", subtitle) {
+        InfoRow(stringResource(R.string.restore_title), subtitle) {
             when (state.restoreNeed) {
-                Restore.Need.INSTALL_SHIZUKU -> PillButton("Установить", filled = true, onClick = actions::installShizuku)
-                Restore.Need.START_SHIZUKU -> PillButton("Открыть", filled = true, onClick = actions::openShizuku)
-                Restore.Need.ALLOW_SHIZUKU -> PillButton("Разрешить", filled = true, onClick = actions::requestShizuku)
-                else -> if (!state.restoring) PillButton("Забыть", onClick = actions::forgetRestore)
+                Restore.Need.INSTALL_SHIZUKU -> PillButton(stringResource(R.string.restore_install), filled = true, onClick = actions::installShizuku)
+                Restore.Need.START_SHIZUKU -> PillButton(stringResource(R.string.open), filled = true, onClick = actions::openShizuku)
+                Restore.Need.ALLOW_SHIZUKU -> PillButton(stringResource(R.string.allow), filled = true, onClick = actions::requestShizuku)
+                else -> if (!state.restoring) PillButton(stringResource(R.string.restore_forget), onClick = actions::forgetRestore)
             }
         }
     }
     Spacer(Modifier.height(12.dp))
-}
-
-private fun plural(n: Int, one: String, few: String, many: String): String {
-    val tens = n % 100
-    return when {
-        tens in 11..14 -> many
-        n % 10 == 1 -> one
-        n % 10 in 2..4 -> few
-        else -> many
-    }
 }
 
 @Composable
@@ -439,7 +442,7 @@ private fun Permissions(state: UiState) {
     )
     if (commands.isEmpty()) return
     OneCard {
-        InfoRow("Не хватает разрешений", "Выполните с компьютера")
+        InfoRow(stringResource(R.string.permissions_missing), stringResource(R.string.permissions_run_from_pc))
         SelectionContainer {
             Text(
                 commands.joinToString("\n\n"),
@@ -456,54 +459,54 @@ private fun Permissions(state: UiState) {
 @Composable
 private fun Gesture(state: UiState, actions: Actions) {
     OneCard {
-        SwitchRow("Отключить жест «назад» слева", state.blockLeft, onChange = actions::setBlockLeft)
+        SwitchRow(stringResource(R.string.gesture_left_off), state.blockLeft, onChange = actions::setBlockLeft)
         RowDivider()
-        SwitchRow("Отключить полоску внизу", !state.gestureHint, "Подсказка по жестам") { off ->
+        SwitchRow(stringResource(R.string.gesture_hint_off), !state.gestureHint, stringResource(R.string.gesture_hint_off_note)) { off ->
             actions.setGestureHint(!off)
         }
         RowDivider()
-        ActionRow("Добавить плитку в шторку", onClick = actions::addTile)
+        ActionRow(stringResource(R.string.add_tile), onClick = actions::addTile)
     }
 }
 
 @Composable
 private fun StatusBarSection(state: UiState, actions: Actions) {
     OneCard {
-        SwitchRow("Скорость сети", state.netSpeed, "Как в QuickStar из Good Lock", actions::setNetSpeed)
+        SwitchRow(stringResource(R.string.net_speed), state.netSpeed, stringResource(R.string.net_speed_note), actions::setNetSpeed)
         RowDivider()
-        SwitchRow("Отключить фон батареи", !state.batteryBackground, "Вместо пилюли — просто процент заряда") { off ->
+        SwitchRow(stringResource(R.string.battery_background_off), !state.batteryBackground, stringResource(R.string.battery_background_off_note)) { off ->
             actions.setBatteryBackground(!off)
         }
     }
-    SectionTitle("Скрыть значки")
+    SectionTitle(stringResource(R.string.hide_icons))
     OneCard {
         StatusIcons.ALL.forEachIndexed { index, icon ->
             if (index > 0) RowDivider()
-            SwitchRow(icon.title, StatusIcons.isHidden(state.hiddenIcons, icon)) { actions.setIconHidden(icon, it) }
+            SwitchRow(stringResource(icon.title), StatusIcons.isHidden(state.hiddenIcons, icon)) { actions.setIconHidden(icon, it) }
         }
     }
-    Caption("Включённый переключатель прячет значок, даже когда тот должен появиться.")
+    Caption(stringResource(R.string.hide_icons_note))
 }
 
 @Composable
 private fun ScreensSection(state: UiState, actions: Actions) {
-    SectionTitle("Экраны")
+    SectionTitle(stringResource(R.string.screens))
     OneCard {
         val shortSide = minOf(state.widthPx, state.heightPx)
         val dpi = if (state.currentDpi > 0) {
-            " · ${state.currentDpi} DPI · ${shortSide * 160 / state.currentDpi} dp"
+            stringResource(R.string.screen_density, state.currentDpi, shortSide * 160 / state.currentDpi)
         } else {
             ""
         }
         InfoRow(
-            if (state.here == Screens.INNER) "Сейчас внутренний" else "Сейчас внешний",
-            "${state.widthPx} × ${state.heightPx}$dpi",
+            stringResource(if (state.here == Screens.INNER) R.string.screen_now_inner else R.string.screen_now_outer),
+            stringResource(R.string.screen_size, state.widthPx, state.heightPx, dpi),
         )
         RowDivider()
         SwitchRow(
-            "Свои DPI и яркость для каждого экрана",
+            stringResource(R.string.screens_own),
             state.autoScreens,
-            "Переключаются сами при складывании",
+            stringResource(R.string.screens_own_note),
             actions::setAutoScreens,
         )
     }
@@ -517,7 +520,7 @@ private fun ScreensSection(state: UiState, actions: Actions) {
     Box(Modifier.alpha(if (on) 1f else 0.38f)) {
         Column {
             Segmented(
-                listOf(Screens.INNER to "Внутренний", Screens.OUTER to "Внешний"),
+                listOf(Screens.INNER to stringResource(R.string.screen_inner), Screens.OUTER to stringResource(R.string.screen_outer)),
                 selected,
             ) { selected = it }
             Spacer(Modifier.height(12.dp))
@@ -539,8 +542,7 @@ private fun ScreensSection(state: UiState, actions: Actions) {
         }
     }
     Caption(
-        if (on) "Яркость действует только при выключенной автояркости."
-        else "Сейчас DPI и яркость общие для обоих экранов, как в настройках системы."
+        stringResource(if (on) R.string.screens_brightness_note else R.string.screens_system_note)
     )
 }
 
@@ -565,7 +567,7 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
         text = (position + delta).coerceIn(range).toString()
     }
 
-    InfoRow("DPI", if (values.savedDpi > 0) "Задано: ${values.savedDpi}" else "Не меняется")
+    InfoRow(stringResource(R.string.dpi), if (values.savedDpi > 0) stringResource(R.string.dpi_set, values.savedDpi) else stringResource(R.string.dpi_unchanged))
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -589,7 +591,7 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
             )
             Spacer(Modifier.width(14.dp))
             Text(
-                shown?.let { "≈ ${shortSide * 160 / it} dp" } ?: "${range.first}–${range.last}",
+                if (shown != null) stringResource(R.string.dpi_approx, shortSide * 160 / shown) else stringResource(R.string.dpi_range, range.first, range.last),
                 color = colors.secondary,
                 fontSize = 15.sp,
                 modifier = Modifier.width(96.dp),
@@ -597,7 +599,7 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundButton("−", "Уменьшить DPI") { step(-1) }
+            RoundButton("−", stringResource(R.string.dpi_decrease)) { step(-1) }
             OneSlider(
                 value = position.toFloat(),
                 range = range.first.toFloat()..range.last.toFloat(),
@@ -607,12 +609,12 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
                 },
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             )
-            RoundButton("+", "Увеличить DPI") { step(1) }
+            RoundButton("+", stringResource(R.string.dpi_increase)) { step(1) }
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("Сбросить", Modifier.weight(1f)) { actions.resetDpi(screen) }
-            PillButton("Применить", Modifier.weight(1f), filled = true) {
+            PillButton(stringResource(R.string.reset), Modifier.weight(1f)) { actions.resetDpi(screen) }
+            PillButton(stringResource(R.string.apply), Modifier.weight(1f), filled = true) {
                 actions.applyDpi(screen, text, range)
             }
         }
@@ -625,7 +627,7 @@ private fun BrightnessControls(screen: String, state: UiState, actions: Actions)
     var level by remember(screen, saved) {
         mutableFloatStateOf((if (saved > 0) saved else state.screens.getValue(screen).seenBrightness).toFloat())
     }
-    SwitchRow("Своя яркость", saved > 0) { on ->
+    SwitchRow(stringResource(R.string.own_brightness), saved > 0) { on ->
         actions.setBrightness(screen, if (on) level.roundToInt() else 0)
     }
     if (saved > 0) {
@@ -644,15 +646,15 @@ private fun ShizukuRow(state: UiState, actions: Actions) {
     InfoRow(
         "Shizuku",
         when {
-            !state.shizukuRunning -> "Не запущен"
-            !state.shizukuAllowed -> "Нет разрешения"
-            else -> "Готов"
+            !state.shizukuRunning -> stringResource(R.string.shizuku_state_not_running)
+            !state.shizukuAllowed -> stringResource(R.string.shizuku_state_no_permission)
+            else -> stringResource(R.string.shizuku_state_ready)
         },
     ) {
         when {
             // Сервер Shizuku запускается только из самого Shizuku: открываем его
-            !state.shizukuRunning -> PillButton("Открыть", filled = true, onClick = actions::openShizuku)
-            !state.shizukuAllowed -> PillButton("Разрешить", filled = true, onClick = actions::requestShizuku)
+            !state.shizukuRunning -> PillButton(stringResource(R.string.open), filled = true, onClick = actions::openShizuku)
+            !state.shizukuAllowed -> PillButton(stringResource(R.string.allow), filled = true, onClick = actions::requestShizuku)
         }
     }
 }
@@ -663,13 +665,13 @@ private fun LinksSection(state: UiState, actions: Actions) {
         ShizukuRow(state, actions)
         RowDivider()
         SwitchRow(
-            "Включать новым приложениям",
+            stringResource(R.string.links_auto),
             state.autoLinks,
-            "И обновлённым, проверка раз в час",
+            stringResource(R.string.links_auto_note),
             actions::setAutoLinks,
         )
         RowDivider()
-        ActionRow("Включить всем установленным", onClick = actions::enableAllLinks)
+        ActionRow(stringResource(R.string.links_all), onClick = actions::enableAllLinks)
     }
     state.linksStatus?.let { Caption(it) }
 }
@@ -688,18 +690,15 @@ private fun NetworkSection(state: UiState, actions: Actions) {
     }
     OneCard { ShizukuRow(state, actions) }
     Caption(
-        "Закрытое приложение не выходит в интернет ни по Wi-Fi, ни по мобильной сети, ни через VPN. " +
-            "Запрет действует сразу и остаётся после перезагрузки, Shizuku нужен только для переключения. " +
-            "Приложению, закрытому до последней перезагрузки, интернет вернётся после следующей."
+        stringResource(R.string.net_note)
     )
     AppPicker(
         apps,
         isOn = { it in state.netBlocked },
-        onWord = "закрыто",
-        systemNote = "Ядро системы, Shizuku и приложения, которые делят uid с другими, сюда не попадают: " +
-            "их запрет задел бы саму систему или соседей.",
+        onWord = stringResource(R.string.net_on_word),
+        systemNote = stringResource(R.string.net_system_note),
     ) { app ->
-        val note = if (app.packageName in state.netWaitingReboot) "Интернет вернётся после перезагрузки" else app.packageName
+        val note = if (app.packageName in state.netWaitingReboot) stringResource(R.string.net_after_reboot) else app.packageName
         SwitchRow(app.label, app.packageName in state.netBlocked, note, leading = { AppIcon(app.packageName) }) {
             actions.setNetBlocked(app.packageName, it)
         }
@@ -720,17 +719,15 @@ private fun AppsSection(state: UiState, actions: Actions) {
     }
     OneCard { ShizukuRow(state, actions) }
     Caption(
-        "Отключённое приложение не запускается и пропадает с рабочего стола, но остаётся в системе вместе " +
-            "с данными — включить его обратно можно здесь же."
+        stringResource(R.string.apps_note)
     )
     AppPicker(
         apps,
         isOn = { it in disabled },
-        onWord = "отключено",
+        onWord = stringResource(R.string.apps_on_word),
         // Свои приложения проще удалить, отключать имеет смысл только системные
         systemOnly = true,
-        systemNote = "Ядро Android, системный интерфейс, настройки, телефон, текущий лаунчер и клавиатура, shell и " +
-            "Shizuku сюда не попадают: без них телефон не загрузится или его будет не вернуть.",
+        systemNote = stringResource(R.string.apps_system_note),
     ) { app ->
         SwitchRow(app.label, app.packageName in disabled, app.packageName, leading = { AppIcon(app.packageName) }) { off ->
             actions.setAppDisabled(app.packageName, off) { ok ->
@@ -740,10 +737,10 @@ private fun AppsSection(state: UiState, actions: Actions) {
     }
 }
 
-private enum class AppFilter(val title: String) {
-    ALL("Все"),
-    ENABLED("Включённые"),
-    DISABLED("Отключённые"),
+private enum class AppFilter(@StringRes val title: Int) {
+    ALL(R.string.filter_all),
+    ENABLED(R.string.filter_enabled),
+    DISABLED(R.string.filter_disabled),
 }
 
 /** Выпадающий фильтр справа от заголовка группы. */
@@ -753,12 +750,12 @@ private fun FilterMenu(selected: AppFilter, onSelect: (AppFilter) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.padding(top = 10.dp, end = 8.dp)) {
         Text(
-            "${selected.title} ▾",
+            stringResource(R.string.filter_value, stringResource(selected.title)),
             color = colors.accent,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(14.dp))
-                .clickable(onClickLabel = "Фильтр", role = Role.DropdownList) { open = true }
+                .clickable(onClickLabel = stringResource(R.string.filter), role = Role.DropdownList) { open = true }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         )
         DropdownMenu(
@@ -771,7 +768,7 @@ private fun FilterMenu(selected: AppFilter, onSelect: (AppFilter) -> Unit) {
                 DropdownMenuItem(
                     text = {
                         Text(
-                            item.title,
+                            stringResource(item.title),
                             color = if (item == selected) colors.accent else colors.text,
                             fontWeight = if (item == selected) FontWeight.SemiBold else FontWeight.Normal,
                         )
@@ -799,11 +796,11 @@ private fun AppPicker(
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     Spacer(Modifier.height(8.dp))
-    SearchField(query, "Поиск приложений") { query = it }
+    SearchField(query, stringResource(R.string.search_apps)) { query = it }
 
     if (apps == null) {
         Spacer(Modifier.height(12.dp))
-        OneCard { InfoRow("Загрузка…") }
+        OneCard { InfoRow(stringResource(R.string.loading)) }
         return
     }
     val search = query.trim()
@@ -823,11 +820,11 @@ private fun AppPicker(
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SectionTitle("Системные") }
+            Box(Modifier.weight(1f)) { SectionTitle(stringResource(R.string.apps_system)) }
             FilterMenu(filter) { filterName = it.name }
         }
         OneCard {
-            if (shown.isEmpty()) InfoRow("Ничего не найдено")
+            if (shown.isEmpty()) InfoRow(stringResource(R.string.nothing_found))
             shown.forEachIndexed { index, app ->
                 if (index > 0) RowDivider()
                 row(app)
@@ -837,29 +834,32 @@ private fun AppPicker(
         return
     }
 
-    SectionTitle("Мои приложения")
+    SectionTitle(stringResource(R.string.apps_mine))
     OneCard {
-        if (own.isEmpty()) InfoRow("Ничего не найдено")
+        if (own.isEmpty()) InfoRow(stringResource(R.string.nothing_found))
         own.forEachIndexed { index, app ->
             if (index > 0) RowDivider()
             row(app)
         }
     }
 
-    SectionTitle("Системные")
+    SectionTitle(stringResource(R.string.apps_system))
     OneCard {
         // При поиске совпадения среди системных видны сразу
         val open = showSystem || search.isNotEmpty()
         val on = system.count { isOn(it.packageName) }
         if (search.isEmpty()) {
             ExpandRow(
-                "Показать системные",
-                listOfNotNull("${system.size} приложений", "$onWord: $on".takeIf { on > 0 }).joinToString(" · "),
+                stringResource(R.string.apps_show_system),
+                listOfNotNull(
+                    pluralStringResource(R.plurals.apps_count, system.size, system.size),
+                    stringResource(R.string.apps_on_count, onWord, on).takeIf { on > 0 },
+                ).joinToString(stringResource(R.string.separator)),
                 open,
             ) { showSystem = !showSystem }
         }
         if (open) {
-            if (system.isEmpty()) InfoRow("Ничего не найдено")
+            if (system.isEmpty()) InfoRow(stringResource(R.string.nothing_found))
             system.forEachIndexed { index, app ->
                 if (index > 0 || search.isEmpty()) RowDivider()
                 row(app)
@@ -899,30 +899,33 @@ private fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
     }
     OneCard {
         SwitchRow(
-            "Питание мимо аккумулятора",
+            stringResource(R.string.pass_through),
             state.passThrough,
-            "Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается",
+            stringResource(R.string.pass_through_note),
             actions::setPassThrough,
         )
         RowDivider()
-        ActionRow("Добавить плитку в шторку", "Переключать прямое питание и зарядку через аккумулятор", actions::addPassThroughTile)
+        ActionRow(stringResource(R.string.add_tile), stringResource(R.string.pass_through_tile_note), actions::addPassThroughTile)
     }
     Spacer(Modifier.height(12.dp))
     OneCard {
         Row(
-            Modifier.fillMaxWidth().clickable(onClickLabel = "Обновить", role = Role.Button) { manual++ }
+            Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.refresh), role = Role.Button) { manual++ }
                 .padding(vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Stat(health?.asocText ?: "…", "Ёмкость (ASOC)", Modifier.weight(1f))
+            Stat(health?.asocText ?: "…", stringResource(R.string.battery_asoc), Modifier.weight(1f))
             VerticalDivider()
-            Stat(health?.cyclesText ?: "…", "Циклов", Modifier.weight(1f))
+            Stat(health?.cyclesText ?: "…", stringResource(R.string.battery_cycles), Modifier.weight(1f))
         }
         RowDivider()
-        ActionRow("Добавить виджет", onClick = actions::addWidget)
+        ActionRow(stringResource(R.string.add_widget), onClick = actions::addWidget)
     }
     health?.let {
-        val note = if (state.shizukuAllowed) "" else ". Для числа циклов нужен Shizuku"
-        Caption("Данные: ${it.readAtText}$note")
+        val readAt = it.readAtText(LocalContext.current)
+        Caption(
+            if (state.shizukuAllowed) stringResource(R.string.battery_data, readAt)
+            else stringResource(R.string.battery_data_no_shizuku, readAt)
+        )
     }
 }

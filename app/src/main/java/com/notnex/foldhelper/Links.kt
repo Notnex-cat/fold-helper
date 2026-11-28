@@ -56,20 +56,20 @@ object Links {
             }
             .map { it.packageName }
         // Ничего нового: Shizuku не нужен
-        if (targets.isEmpty()) return "Новых и обновлённых приложений нет"
+        if (targets.isEmpty()) return context.getString(R.string.links_nothing_new)
 
         val result = try {
             Shell.use(context) { shell ->
                 val userId = Process.myUid() / 100_000
                 val failed = targets.count { shell.allowAllLinks(it, userId) != 0 }
                 prefs(context).edit().putLong(Key.LINKS_SINCE, startedAt).apply()
-                "Обработано приложений: ${targets.size}, с ошибкой: $failed"
+                context.getString(R.string.links_done, targets.size, failed)
             }
         } catch (e: ShellUnavailable) {
-            "${e.message}, повторю позже"
+            context.getString(R.string.links_retry, e.message)
         } catch (e: Exception) {
             Log.e(TAG, "links failed", e)
-            "Ошибка: ${e.message}"
+            context.getString(R.string.error, e.message)
         }
         val stamped = "${DateFormat.format("dd.MM HH:mm", startedAt)} — $result"
         prefs(context).edit().putString(Key.LINKS_STATUS, stamped).apply()

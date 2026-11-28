@@ -17,7 +17,7 @@ class GuardTileService : TileService() {
         val tile = qsTile ?: return
         val on = Guard.isOn(this)
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = if (on) "Отключён" else "Работает"
+        tile.subtitle = getString(if (on) R.string.tile_left_off else R.string.tile_left_on)
         tile.updateTile()
     }
 }

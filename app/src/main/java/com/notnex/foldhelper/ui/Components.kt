@@ -1,5 +1,7 @@
 package com.notnex.foldhelper.ui
 
+import com.notnex.foldhelper.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.text.TextStyle
@@ -189,7 +191,7 @@ fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
         }
         if (value.isNotEmpty()) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Очистить", role = Role.Button) { onChange("") },
+                Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.clear), role = Role.Button) { onChange("") },
                 contentAlignment = Alignment.Center,
             ) {
                 Text("×", color = colors.secondary, fontSize = 22.sp)
@@ -335,6 +337,6 @@ fun CategoryRow(section: Section, summary: String, selected: Boolean, onClick: (
             Image(painterResource(section.icon), contentDescription = null, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(16.dp))
-        RowTexts(section.title, summary, colors.secondary, Modifier.weight(1f))
+        RowTexts(stringResource(section.title), summary, colors.secondary, Modifier.weight(1f))
     }
 }

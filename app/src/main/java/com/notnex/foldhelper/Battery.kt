@@ -84,8 +84,8 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
             Regex("$name: \\[(\\d+)]").find(dump)?.groupValues?.get(1)?.toIntOrNull()
     }
 
-    val readAtText: String
-        get() = if (readAt == 0L) "ещё не читались" else DateFormat.format("dd.MM HH:mm", readAt).toString()
+    fun readAtText(context: Context): String =
+        if (readAt == 0L) context.getString(R.string.battery_not_read) else DateFormat.format("dd.MM HH:mm", readAt).toString()
 
     val asocText: String get() = asoc?.let { "$it %" } ?: "—"
     val cyclesText: String get() = cycles?.toString() ?: "—"

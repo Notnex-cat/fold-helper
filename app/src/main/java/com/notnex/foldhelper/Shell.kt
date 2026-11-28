@@ -25,9 +25,9 @@ object Shell {
         Shizuku.addBinderReceivedListenerSticky(listener)
         val alive = received.await(TIMEOUT_S, TimeUnit.SECONDS)
         Shizuku.removeBinderReceivedListener(listener)
-        if (!alive) throw ShellUnavailable("Shizuku не запущен")
+        if (!alive) throw ShellUnavailable(context.getString(R.string.shizuku_not_running))
         if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-            throw ShellUnavailable("Нет разрешения Shizuku")
+            throw ShellUnavailable(context.getString(R.string.shizuku_no_permission))
         }
 
         val connected = CountDownLatch(1)
@@ -51,7 +51,7 @@ object Shell {
         Shizuku.bindUserService(args, connection)
         try {
             connected.await(TIMEOUT_S, TimeUnit.SECONDS)
-            return block(shell ?: throw ShellUnavailable("Служба Shizuku не ответила"))
+            return block(shell ?: throw ShellUnavailable(context.getString(R.string.shizuku_no_answer)))
         } finally {
             Shizuku.unbindUserService(args, connection, true)
         }

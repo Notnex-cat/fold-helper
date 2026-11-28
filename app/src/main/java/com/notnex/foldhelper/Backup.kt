@@ -58,10 +58,10 @@ object Backup {
         val root = try {
             JSONObject(text)
         } catch (e: Exception) {
-            return "Это не файл настроек"
+            return context.getString(R.string.import_not_settings)
         }
-        if (root.optString("app") != APP) return "Это не файл настроек Fold Helper"
-        if (root.optInt("format") > FORMAT) return "Файл от более новой версии приложения"
+        if (root.optString("app") != APP) return context.getString(R.string.import_not_ours)
+        if (root.optInt("format") > FORMAT) return context.getString(R.string.import_newer)
 
         val saved = root.optJSONObject("prefs") ?: JSONObject()
         val edit = prefs(context).edit()
@@ -91,7 +91,7 @@ object Backup {
                 try {
                     Settings.Secure.putString(context.contentResolver, ICONS, system.getString("hidden_icons"))
                 } catch (e: SecurityException) {
-                    return "Нет разрешения WRITE_SECURE_SETTINGS"
+                    return context.getString(R.string.no_write_secure_settings)
                 }
             }
             system.optJSONArray("animations")?.let { scales ->

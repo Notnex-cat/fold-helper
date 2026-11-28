@@ -17,7 +17,7 @@ class PassThroughTileService : TileService() {
         val tile = qsTile ?: return
         val on = PassThrough.isOn(this)
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = if (on) "Мимо аккумулятора" else "Через аккумулятор"
+        tile.subtitle = getString(if (on) R.string.tile_power_on else R.string.tile_power_off)
         tile.updateTile()
     }
 }
