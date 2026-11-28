@@ -19,4 +19,7 @@ object Key {
     const val LINKS = "links"
     const val LINKS_SINCE = "links_since"
     const val LINKS_STATUS = "links_status"
+    const val NET_BLOCKED = "net_blocked"
+    /** Загрузка, в которой правила файрвола уже стоят. */
+    const val NET_BOOT = "net_boot"
 }

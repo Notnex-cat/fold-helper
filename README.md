@@ -24,6 +24,7 @@
 | Скорость анимаций | Три ползунка от 0 до 2×: окна, переходы, длительность анимаций — как в параметрах разработчика | [`Animations.kt`](app/src/main/java/com/notnex/gestureguard/Animations.kt) |
 | Ссылки открываются в приложениях | Новым и обновлённым приложениям включается «Открывать поддерживаемые ссылки» (нужен Shizuku) | [`Links.kt`](app/src/main/java/com/notnex/gestureguard/Links.kt) |
 | Питание мимо аккумулятора | Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается, как «Приостановить подачу питания по USB» в Game Booster, но не только в играх. `pass_through` | [`PassThrough.kt`](app/src/main/java/com/notnex/gestureguard/PassThrough.kt) |
+| Интернет приложениям | Закрывает выбранным приложениям интернет полностью: Wi-Fi, мобильные данные, VPN. Системный файрвол, цепочка `OEM_DENY_3` через `cmd connectivity` (нужен Shizuku). После перезагрузки система правила забывает, приложение возвращает их само, как только запущен Shizuku | [`NetBlock.kt`](app/src/main/java/com/notnex/gestureguard/NetBlock.kt) |
 | Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете (нужен Shizuku) | [`Battery.kt`](app/src/main/java/com/notnex/gestureguard/Battery.kt) |
 
 Постоянно работающих служб нет. Система будит приложение через JobScheduler только тогда, когда меняется
@@ -54,7 +55,7 @@
 
 ### Shizuku (по желанию)
 
-Нужен только для ссылок и данных аккумулятора. Запустите [Shizuku](https://github.com/RikkaApps/Shizuku),
+Нужен только для ссылок, данных аккумулятора и запрета интернета приложениям. Запустите [Shizuku](https://github.com/RikkaApps/Shizuku),
 нажмите «Разрешить» в Fold Helper и добавьте Shizuku в исключения экономии энергии:
 
 ```
@@ -70,13 +71,14 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 | `WRITE_SECURE_SETTINGS` (выдаётся через adb) | Жест слева, полоска внизу, скорость сети, значки строки состояния, скорость анимаций, DPI |
 | `WRITE_SETTINGS` (выдаётся при установке) | Яркость экрана, фон значка батареи, питание мимо аккумулятора |
 | `RECEIVE_BOOT_COMPLETED` | Снова включить отслеживание после перезагрузки |
-| `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок |
-| Shizuku | Две команды с правами `shell`: `pm set-app-links-user-selection` и `dumpsys battery` ([`ShellService.kt`](app/src/main/java/com/notnex/gestureguard/ShellService.kt)). Больше ничего |
+| `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок, список приложений для запрета интернета |
+| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled` ([`ShellService.kt`](app/src/main/java/com/notnex/gestureguard/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
 
 ## Удаление
 
 Перед удалением выключите в приложении «Отключить жест "назад" слева» и «Отключить полоску внизу»
-и нажмите «Сбросить» в разделе DPI для каждого экрана: системные настройки после удаления остаются как были.
+и нажмите «Сбросить» в разделе DPI для каждого экрана, а в «Интернет приложениям» откройте всем доступ:
+системные настройки после удаления остаются как были. Запрет интернета сам снимется после перезагрузки.
 Если уже удалили:
 
 ```
@@ -84,6 +86,7 @@ adb shell settings put secure back_gesture_inset_scale_left 1.0
 adb shell wm density reset
 adb shell settings put global navigation_bar_gesture_hint 1
 adb shell settings put secure quickstar_indicator_show_netspeed 0
+adb shell cmd connectivity set-chain3-enabled false
 ```
 
 ## Ограничения

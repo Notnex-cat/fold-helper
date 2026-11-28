@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity(), Actions {
             shizukuAllowed = running && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED,
             autoLinks = Links.isOn(this),
             linksStatus = prefs.getString(Key.LINKS_STATUS, null),
+            netBlocked = NetBlock.blocked(this),
         )
     }
 
@@ -254,6 +255,17 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     override fun enableAllLinks() = runLinks(all = true)
+
+    override fun setNetBlocked(packageName: String, blocked: Boolean) {
+        val app = applicationContext
+        thread {
+            val error = NetBlock.set(app, packageName, blocked)
+            runOnUiThread {
+                if (error != null) toast(error)
+                if (!isDestroyed) reload()
+            }
+        }
+    }
 
     override fun addWidget() {
         // Лаунчер заполняет в этом намерении id виджета, поэтому PendingIntent изменяемый и с явным пакетом

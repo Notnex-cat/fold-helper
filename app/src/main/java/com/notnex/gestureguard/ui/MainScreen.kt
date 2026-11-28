@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.gestureguard.BatteryHealth
+import com.notnex.gestureguard.NetBlock
 import com.notnex.gestureguard.Screens
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +89,8 @@ data class UiState(
     val shizukuAllowed: Boolean,
     val autoLinks: Boolean,
     val linksStatus: String?,
+    /** Пакеты, которым закрыт интернет. */
+    val netBlocked: Set<String>,
 )
 
 /** 0 в [savedDpi] и [brightness] означает «не менять»; seen — последние значения на самом экране. */
@@ -110,6 +113,7 @@ interface Actions {
     fun openShizuku()
     fun setAutoLinks(on: Boolean)
     fun enableAllLinks()
+    fun setNetBlocked(packageName: String, blocked: Boolean)
     fun addWidget()
 }
 
@@ -119,6 +123,7 @@ enum class Section(val title: String, val icon: Int, val tint: Long) {
     DISPLAY("Дисплей", R.drawable.ic_cat_display, 0xFF5AAE4B),
     STATUS_BAR("Строка состояния", R.drawable.ic_cat_statusbar, 0xFF8C6BF1),
     LINKS("Ссылки в приложениях", R.drawable.ic_cat_links, 0xFFF29A38),
+    NETWORK("Интернет приложениям", R.drawable.ic_cat_network, 0xFFE5534B),
     BATTERY("Аккумулятор", R.drawable.ic_cat_battery, 0xFF34B78F),
 }
 
@@ -232,6 +237,11 @@ private fun summary(section: Section, state: UiState): String = when (section) {
         state.autoLinks -> "Включаются новым приложениям"
         else -> "Shizuku готов"
     }
+    Section.NETWORK -> when {
+        state.netBlocked.isEmpty() -> "Всем разрешён"
+        !state.shizukuRunning -> "Закрыт ${state.netBlocked.size} · Shizuku не запущен"
+        else -> "Закрыт приложениям: ${state.netBlocked.size}"
+    }
     Section.BATTERY -> if (state.passThrough) "Питание мимо аккумулятора" else "Ёмкость и циклы"
 }
 
@@ -248,6 +258,7 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
         }
         Section.STATUS_BAR -> StatusBarSection(state, actions)
         Section.LINKS -> LinksSection(state, actions)
+        Section.NETWORK -> NetworkSection(state, actions)
         Section.BATTERY -> BatterySection(state, refresh, actions)
     }
 }
@@ -487,22 +498,27 @@ private fun BrightnessControls(screen: String, state: UiState, actions: Actions)
 }
 
 @Composable
+private fun ShizukuRow(state: UiState, actions: Actions) {
+    InfoRow(
+        "Shizuku",
+        when {
+            !state.shizukuRunning -> "Не запущен"
+            !state.shizukuAllowed -> "Нет разрешения"
+            else -> "Готов"
+        },
+    ) {
+        when {
+            // Сервер Shizuku запускается только из самого Shizuku: открываем его
+            !state.shizukuRunning -> PillButton("Открыть", filled = true, onClick = actions::openShizuku)
+            !state.shizukuAllowed -> PillButton("Разрешить", filled = true, onClick = actions::requestShizuku)
+        }
+    }
+}
+
+@Composable
 private fun LinksSection(state: UiState, actions: Actions) {
     OneCard {
-        InfoRow(
-            "Shizuku",
-            when {
-                !state.shizukuRunning -> "Не запущен"
-                !state.shizukuAllowed -> "Нет разрешения"
-                else -> "Готов"
-            },
-        ) {
-            when {
-                // Сервер Shizuku запускается только из самого Shizuku: открываем его
-                !state.shizukuRunning -> PillButton("Открыть", filled = true, onClick = actions::openShizuku)
-                !state.shizukuAllowed -> PillButton("Разрешить", filled = true, onClick = actions::requestShizuku)
-            }
-        }
+        ShizukuRow(state, actions)
         RowDivider()
         SwitchRow(
             "Включать новым приложениям",
@@ -514,6 +530,38 @@ private fun LinksSection(state: UiState, actions: Actions) {
         ActionRow("Включить всем установленным", onClick = actions::enableAllLinks)
     }
     state.linksStatus?.let { Caption(it) }
+}
+
+@Composable
+private fun NetworkSection(state: UiState, actions: Actions) {
+    val context = LocalContext.current.applicationContext
+    var apps by remember { mutableStateOf<List<NetBlock.App>?>(null) }
+    // Порядок задаётся один раз при открытии: иначе строка уезжала бы из-под пальца после переключения
+    LaunchedEffect(Unit) {
+        val blocked = state.netBlocked
+        apps = withContext(Dispatchers.IO) {
+            NetBlock.apps(context).sortedWith(compareBy({ it.packageName !in blocked }, { it.label.lowercase() }))
+        }
+    }
+    OneCard { ShizukuRow(state, actions) }
+    Caption(
+        "Закрытое приложение не выходит в интернет ни по Wi-Fi, ни по мобильной сети. " +
+            "После перезагрузки запрет вернётся сам, как только запустите Shizuku."
+    )
+    SectionTitle("Без интернета")
+    OneCard {
+        val list = apps
+        if (list == null) {
+            InfoRow("Загрузка…")
+        } else {
+            list.forEachIndexed { index, app ->
+                if (index > 0) RowDivider()
+                SwitchRow(app.label, app.packageName in state.netBlocked, app.packageName) {
+                    actions.setNetBlocked(app.packageName, it)
+                }
+            }
+        }
+    }
 }
 
 @Composable
