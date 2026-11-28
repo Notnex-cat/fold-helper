@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GestureGuard"
+rootProject.name = "FoldHelper"
 include(":app")
