@@ -11,7 +11,7 @@ import android.util.Log
 object StatusIcons {
     private const val KEY = "icon_blacklist"
 
-    /** Название в интерфейсе и слоты SystemUI (из `config_statusBarIcons` на SM-F966B). */
+    /** Название в интерфейсе и слоты SystemUI (из `config_statusBarIcons` на SM-F966B). Батареи нет: Samsung рисует её отдельно, и список скрытых на неё не действует. */
     class Icon(val title: String, val slots: List<String>)
 
     val ALL = listOf(
@@ -43,7 +43,6 @@ object StatusIcons {
         Icon("Трансляция экрана", listOf("cast")),
         Icon("Рабочий профиль", listOf("managed_profile")),
         Icon("Спутниковая связь", listOf("satellite")),
-        Icon("Аккумулятор", listOf("battery")),
     )
 
     private fun read(context: Context): List<String> =
