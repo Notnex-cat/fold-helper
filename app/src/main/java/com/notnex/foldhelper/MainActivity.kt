@@ -273,6 +273,17 @@ class MainActivity : ComponentActivity(), Actions {
         }
     }
 
+    override fun setAppDisabled(packageName: String, disabled: Boolean, done: (Boolean) -> Unit) {
+        val app = applicationContext
+        thread {
+            val error = AppDisable.set(app, packageName, disabled)
+            runOnUiThread {
+                if (error != null) toast(error)
+                if (!isDestroyed) done(error == null)
+            }
+        }
+    }
+
     override fun addWidget() {
         // Лаунчер заполняет в этом намерении id виджета, поэтому PendingIntent изменяемый и с явным пакетом
         val added = PendingIntent.getBroadcast(

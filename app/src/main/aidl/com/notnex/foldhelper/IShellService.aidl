@@ -13,4 +13,6 @@ interface IShellService {
     int setNetworking(String packageName, boolean enabled) = 4;
 
     boolean setPersistentRule(int uid, boolean allow) = 5;
+
+    int setAppEnabled(String packageName, boolean enabled, int userId) = 6;
 }

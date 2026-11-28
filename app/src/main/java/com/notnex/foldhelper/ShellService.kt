@@ -5,7 +5,7 @@ import java.lang.reflect.InvocationTargetException
 import kotlin.system.exitProcess
 
 /**
- * Работает в процессе Shizuku с правами shell. Умеет ровно это: pm, dumpsys, cmd connectivity
+ * Работает в процессе Shizuku с правами shell. Умеет ровно это: pm (ссылки, включение и отключение приложений), dumpsys, cmd connectivity
  * и правила Samsung «Wi-Fi» и «мобильные данные» для одного приложения.
  */
 class ShellService : IShellService.Stub() {
@@ -16,6 +16,9 @@ class ShellService : IShellService.Stub() {
 
     override fun allowAllLinks(packageName: String, userId: Int): Int =
         run("pm", "set-app-links-user-selection", "--user", userId.toString(), "--package", packageName, "true", "all")
+
+    override fun setAppEnabled(packageName: String, enabled: Boolean, userId: Int): Int =
+        run("pm", if (enabled) "enable" else "disable-user", "--user", userId.toString(), packageName)
 
     override fun setNetworkChain(enabled: Boolean): Int =
         run("cmd", "connectivity", "set-chain3-enabled", enabled.toString())

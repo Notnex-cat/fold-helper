@@ -67,6 +67,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.BatteryHealth
+import com.notnex.foldhelper.AppDisable
+import com.notnex.foldhelper.AppList
+import com.notnex.foldhelper.AppEntry
 import com.notnex.foldhelper.NetBlock
 import com.notnex.foldhelper.Screens
 import kotlin.math.roundToInt
@@ -124,6 +127,7 @@ interface Actions {
     fun setAutoLinks(on: Boolean)
     fun enableAllLinks()
     fun setNetBlocked(packageName: String, blocked: Boolean)
+    fun setAppDisabled(packageName: String, disabled: Boolean, done: (Boolean) -> Unit)
     fun addWidget()
 }
 
@@ -134,6 +138,7 @@ enum class Section(val title: String, val icon: Int, val tint: Long) {
     STATUS_BAR("Строка состояния", R.drawable.ic_cat_statusbar, 0xFF8C6BF1),
     LINKS("Ссылки в приложениях", R.drawable.ic_cat_links, 0xFFF29A38),
     NETWORK("Интернет приложениям", R.drawable.ic_cat_network, 0xFFE5534B),
+    APPS("Отключение приложений", R.drawable.ic_cat_apps, 0xFF6E7B8B),
     BATTERY("Аккумулятор", R.drawable.ic_cat_battery, 0xFF34B78F),
 }
 
@@ -258,6 +263,7 @@ private fun summary(section: Section, state: UiState): String = when (section) {
         !state.shizukuRunning -> "Закрыт ${state.netBlocked.size} · Shizuku не запущен"
         else -> "Закрыт приложениям: ${state.netBlocked.size}"
     }
+    Section.APPS -> if (state.shizukuRunning) "Как pm disable-user с компьютера" else "Shizuku не запущен"
     Section.BATTERY -> if (state.passThrough) "Питание мимо аккумулятора" else "Ёмкость и циклы"
 }
 
@@ -275,6 +281,7 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
         Section.STATUS_BAR -> StatusBarSection(state, actions)
         Section.LINKS -> LinksSection(state, actions)
         Section.NETWORK -> NetworkSection(state, actions)
+        Section.APPS -> AppsSection(state, actions)
         Section.BATTERY -> BatterySection(state, refresh, actions)
     }
 }
@@ -551,9 +558,7 @@ private fun LinksSection(state: UiState, actions: Actions) {
 @Composable
 private fun NetworkSection(state: UiState, actions: Actions) {
     val context = LocalContext.current.applicationContext
-    var apps by remember { mutableStateOf<List<NetBlock.App>?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var showSystem by rememberSaveable { mutableStateOf(false) }
+    var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     // Порядок задаётся один раз при открытии: иначе строка уезжала бы из-под пальца после переключения
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) {
@@ -568,27 +573,100 @@ private fun NetworkSection(state: UiState, actions: Actions) {
             "Запрет действует сразу и остаётся после перезагрузки, Shizuku нужен только для переключения. " +
             "Приложению, закрытому до последней перезагрузки, интернет вернётся после следующей."
     )
+    AppPicker(
+        apps,
+        isOn = { it in state.netBlocked },
+        onWord = "закрыто",
+        systemNote = "Ядро системы, Shizuku и приложения, которые делят uid с другими, сюда не попадают: " +
+            "их запрет задел бы саму систему или соседей.",
+    ) { app ->
+        val note = if (app.packageName in state.netWaitingReboot) "Интернет вернётся после перезагрузки" else app.packageName
+        SwitchRow(app.label, app.packageName in state.netBlocked, note, leading = { AppIcon(app.packageName) }) {
+            actions.setNetBlocked(app.packageName, it)
+        }
+    }
+}
+
+@Composable
+private fun AppsSection(state: UiState, actions: Actions) {
+    val context = LocalContext.current.applicationContext
+    var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
+    var disabled by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val off = AppDisable.disabled(context)
+            disabled = off
+            apps = AppDisable.apps(context).sortedWith(compareBy({ it.packageName !in off }, { it.label.lowercase() }))
+        }
+    }
+    OneCard { ShizukuRow(state, actions) }
+    Caption(
+        "Отключённое приложение не запускается и пропадает с рабочего стола, но остаётся в системе вместе " +
+            "с данными — включить его обратно можно здесь же. То же, что pm disable-user с компьютера. " +
+            "Только системные: свои приложения проще удалить."
+    )
+    AppPicker(
+        apps,
+        isOn = { it in disabled },
+        onWord = "отключено",
+        // Свои приложения проще удалить, отключать имеет смысл только системные
+        systemOnly = true,
+        systemNote = "Ядро Android, системный интерфейс, настройки, телефон, текущий лаунчер и клавиатура, shell и " +
+            "Shizuku сюда не попадают: без них телефон не загрузится или его будет не вернуть.",
+    ) { app ->
+        SwitchRow(app.label, app.packageName in disabled, app.packageName, leading = { AppIcon(app.packageName) }) { off ->
+            actions.setAppDisabled(app.packageName, off) { ok ->
+                if (ok) disabled = if (off) disabled + app.packageName else disabled - app.packageName
+            }
+        }
+    }
+}
+
+/** Поиск, свои приложения и сворачиваемые системные. onWord — как назвать включённые в подписи группы. */
+@Composable
+private fun AppPicker(
+    apps: List<AppEntry>?,
+    isOn: (String) -> Boolean,
+    onWord: String,
+    systemNote: String,
+    systemOnly: Boolean = false,
+    row: @Composable (AppEntry) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var showSystem by rememberSaveable { mutableStateOf(false) }
     Spacer(Modifier.height(8.dp))
     SearchField(query, "Поиск приложений") { query = it }
 
-    val list = apps
-    if (list == null) {
+    if (apps == null) {
         Spacer(Modifier.height(12.dp))
         OneCard { InfoRow("Загрузка…") }
         return
     }
     val search = query.trim()
-    val found = if (search.isEmpty()) list else list.filter {
+    val found = if (search.isEmpty()) apps else apps.filter {
         it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true)
     }
     val (system, own) = found.partition { it.system }
+
+    if (systemOnly) {
+        SectionTitle("Системные")
+        OneCard {
+            if (system.isEmpty()) InfoRow("Ничего не найдено")
+            system.forEachIndexed { index, app ->
+                if (index > 0) RowDivider()
+                row(app)
+            }
+        }
+        Caption(systemNote)
+        return
+    }
 
     SectionTitle("Мои приложения")
     OneCard {
         if (own.isEmpty()) InfoRow("Ничего не найдено")
         own.forEachIndexed { index, app ->
             if (index > 0) RowDivider()
-            NetAppRow(app, state, actions)
+            row(app)
         }
     }
 
@@ -596,11 +674,11 @@ private fun NetworkSection(state: UiState, actions: Actions) {
     OneCard {
         // При поиске совпадения среди системных видны сразу
         val open = showSystem || search.isNotEmpty()
-        val closed = system.count { it.packageName in state.netBlocked }
+        val on = system.count { isOn(it.packageName) }
         if (search.isEmpty()) {
             ExpandRow(
                 "Показать системные",
-                listOfNotNull("${system.size} приложений", "закрыто: $closed".takeIf { closed > 0 }).joinToString(" · "),
+                listOfNotNull("${system.size} приложений", "$onWord: $on".takeIf { on > 0 }).joinToString(" · "),
                 open,
             ) { showSystem = !showSystem }
         }
@@ -608,21 +686,11 @@ private fun NetworkSection(state: UiState, actions: Actions) {
             if (system.isEmpty()) InfoRow("Ничего не найдено")
             system.forEachIndexed { index, app ->
                 if (index > 0 || search.isEmpty()) RowDivider()
-                NetAppRow(app, state, actions)
+                row(app)
             }
         }
     }
-    if (showSystem && search.isEmpty()) {
-        Caption("Ядро системы, Shizuku и приложения, которые делят uid с другими, сюда не попадают: их запрет задел бы саму систему или соседей.")
-    }
-}
-
-@Composable
-private fun NetAppRow(app: NetBlock.App, state: UiState, actions: Actions) {
-    val note = if (app.packageName in state.netWaitingReboot) "Интернет вернётся после перезагрузки" else app.packageName
-    SwitchRow(app.label, app.packageName in state.netBlocked, note, leading = { AppIcon(app.packageName) }) {
-        actions.setNetBlocked(app.packageName, it)
-    }
+    if (showSystem && search.isEmpty()) Caption(systemNote)
 }
 
 @Composable
@@ -631,7 +699,7 @@ private fun AppIcon(packageName: String) {
     val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
     var icon by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(packageName) {
-        icon = withContext(Dispatchers.IO) { NetBlock.icon(context, packageName, sizePx)?.asImageBitmap() }
+        icon = withContext(Dispatchers.IO) { AppList.icon(context, packageName, sizePx)?.asImageBitmap() }
     }
     Box(Modifier.size(40.dp)) {
         icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) }

@@ -1,0 +1,82 @@
+package com.notnex.foldhelper
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Process
+import android.provider.Settings
+import android.util.Log
+
+/**
+ * Отключение приложений, как `pm disable-user` с компьютера: приложение не запускается и пропадает
+ * с рабочего стола, но остаётся в системе вместе с данными. Чужие приложения включать и выключать
+ * может только система или shell, поэтому нужен Shizuku.
+ */
+object AppDisable {
+    /**
+     * Без этого телефон не загрузится или его уже не вернуть: ядро, оболочка, настройки, телефония,
+     * shell (на нём работают adb и Shizuku), Shizuku и сам Fold Helper.
+     */
+    private val CRITICAL = setOf(
+        "android",
+        "com.android.systemui",
+        "com.android.settings",
+        "com.android.phone",
+        "com.android.shell",
+        "com.android.providers.settings",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "moe.shizuku.privileged.api",
+    )
+
+    /** Все приложения, кроме тех, что отключать нельзя. Блокирует поток. */
+    fun apps(context: Context): List<AppEntry> {
+        val pm = context.packageManager
+        val keep = CRITICAL + context.packageName + listOfNotNull(launcher(context), keyboard(context))
+        return pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+            .filter { it.packageName !in keep }
+            .map { AppList.entry(pm, it) }
+    }
+
+    /** Отключённые пользователем или системой. Блокирует поток. */
+    fun disabled(context: Context): Set<String> {
+        val pm = context.packageManager
+        return pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+            .filterTo(mutableSetOf()) { isDisabled(pm, it.packageName) }
+            .mapTo(mutableSetOf()) { it.packageName }
+    }
+
+    /** Блокирует поток. Возвращает текст ошибки или null. */
+    fun set(context: Context, packageName: String, disable: Boolean): String? {
+        if (packageName in CRITICAL) return "Это приложение отключать нельзя"
+        return try {
+            val code = Shell.use(context) { it.setAppEnabled(packageName, !disable, Process.myUid() / 100_000) }
+            when {
+                isDisabled(context.packageManager, packageName) == disable -> null
+                else -> "Система не изменила приложение (код $code)"
+            }
+        } catch (e: ShellUnavailable) {
+            e.message
+        } catch (e: Exception) {
+            Log.e(TAG, "app disable $packageName", e)
+            "Ошибка: ${e.message}"
+        }
+    }
+
+    private fun isDisabled(pm: PackageManager, packageName: String): Boolean = try {
+        pm.getApplicationEnabledSetting(packageName) in setOf(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+        )
+    } catch (e: IllegalArgumentException) {
+        false
+    }
+
+    private fun launcher(context: Context): String? =
+        context.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY,
+        )?.activityInfo?.packageName
+
+    private fun keyboard(context: Context): String? =
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/')
+}

@@ -2,9 +2,6 @@ package com.notnex.foldhelper
 
 import android.Manifest
 import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Process
@@ -21,8 +18,6 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
  * загрузке. Приложению, закрытому до последней перезагрузки, интернет вернётся после следующей.
  */
 object NetBlock {
-    class App(val packageName: String, val label: String, val system: Boolean)
-
     fun blocked(context: Context): Set<String> =
         prefs(context).getStringSet(Key.NET_BLOCKED, null)?.toSet() ?: emptySet()
 
@@ -124,7 +119,7 @@ object NetBlock {
      * uid 1000 — закрыть её самой системе, а uid 2000 — adb и Shizuku, и снять такое без перезагрузки
      * уже нельзя), приложений, чей uid делят несколько пакетов (запрет задел бы соседей), и Shizuku.
      */
-    fun apps(context: Context): List<App> {
+    fun apps(context: Context): List<AppEntry> {
         val pm = context.packageManager
         return pm.getInstalledApplications(0)
             .filter { app ->
@@ -134,28 +129,7 @@ object NetBlock {
                     (pm.getPackagesForUid(app.uid)?.size ?: 0) <= 1 &&
                     pm.checkPermission(Manifest.permission.INTERNET, app.packageName) == PackageManager.PERMISSION_GRANTED
             }
-            .map { app ->
-                App(app.packageName, app.loadLabel(pm).toString(), system = isSystem(pm, app))
-            }
-    }
-
-    /** Системные — и прошивочные, и предустановки Samsung, которые можно удалить (их ставит omcagent). */
-    private fun isSystem(pm: PackageManager, app: ApplicationInfo): Boolean =
-        app.flags and ApplicationInfo.FLAG_SYSTEM != 0 || try {
-            pm.getInstallSourceInfo(app.packageName).installingPackageName == SAMSUNG_PRELOAD
-        } catch (e: PackageManager.NameNotFoundException) {
-            false
-        }
-
-    /** Иконка приложения нужного размера; null, если у приложения её нет. Блокирует поток. */
-    fun icon(context: Context, packageName: String, sizePx: Int): Bitmap? = try {
-        val drawable = context.packageManager.getApplicationIcon(packageName)
-        Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also { bitmap ->
-            drawable.setBounds(0, 0, sizePx, sizePx)
-            drawable.draw(Canvas(bitmap))
-        }
-    } catch (e: PackageManager.NameNotFoundException) {
-        null
+            .map { AppList.entry(pm, it) }
     }
 
     private fun uidOf(context: Context, name: String): Int? = try {
@@ -165,7 +139,6 @@ object NetBlock {
     }
 
     private const val SHIZUKU = "moe.shizuku.privileged.api"
-    private const val SAMSUNG_PRELOAD = "com.samsung.android.app.omcagent"
 
     private fun bootCount(context: Context): Int =
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)

@@ -25,6 +25,7 @@
 | Ссылки открываются в приложениях | Новым и обновлённым приложениям включается «Открывать поддерживаемые ссылки» (нужен Shizuku) | [`Links.kt`](app/src/main/java/com/notnex/foldhelper/Links.kt) |
 | Питание мимо аккумулятора | Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается, как «Приостановить подачу питания по USB» в Game Booster, но не только в играх. Есть плитка «Прямое питание» для шторки. `pass_through` | [`PassThrough.kt`](app/src/main/java/com/notnex/foldhelper/PassThrough.kt), [`PassThroughTileService.kt`](app/src/main/java/com/notnex/foldhelper/PassThroughTileService.kt) |
 | Интернет приложениям | Закрывает выбранным приложениям, своим и системным, интернет полностью: Wi-Fi, мобильные данные, через VPN тоже. Два слоя через Shizuku: цепочка файрвола `OEM_DENY_3` (`cmd connectivity`) закрывает сразу, а правила Samsung `setFirewallRuleWifi` и `setFirewallRuleMobileData` система хранит и сама применяет при каждой загрузке, поэтому запрет остаётся после перезагрузки и без Shizuku. Ограничение Samsung: приложению, закрытому до последней перезагрузки, интернет вернётся только после следующей. Список запретов приложение сверяет с системой при каждом открытии, поэтому после переустановки Fold Helper переключатели показывают правду. Ядра системы (uid меньше 10000) и приложений с общим uid в списке нет | [`NetBlock.kt`](app/src/main/java/com/notnex/foldhelper/NetBlock.kt) |
+| Отключение системных приложений | То же, что `pm disable-user` с компьютера, только из приложения (нужен Shizuku). Поиск, иконки. Ядро Android, системный интерфейс, настройки, телефон, текущий лаунчер и клавиатура в список не попадают | [`AppDisable.kt`](app/src/main/java/com/notnex/foldhelper/AppDisable.kt) |
 | Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете. Ёмкость — штатным `BatteryManager` (право `BATTERY_STATS`), циклы есть только в `dumpsys battery`, их читает Shizuku | [`Battery.kt`](app/src/main/java/com/notnex/foldhelper/Battery.kt) |
 
 Постоянно работающих служб нет. Система будит приложение через JobScheduler только тогда, когда меняется
@@ -89,7 +90,7 @@
 
 ### Shizuku (по желанию)
 
-Нужен только для ссылок, запрета интернета приложениям и числа циклов аккумулятора. Запустите [Shizuku](https://github.com/RikkaApps/Shizuku),
+Нужен только для ссылок, запрета интернета, отключения системных приложений и числа циклов аккумулятора. Запустите [Shizuku](https://github.com/RikkaApps/Shizuku),
 нажмите «Разрешить» в Fold Helper и добавьте Shizuku в исключения экономии энергии:
 
 ```
@@ -107,7 +108,7 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 | `RECEIVE_BOOT_COMPLETED` | Снова включить отслеживание после перезагрузки |
 | `BATTERY_STATS` (выдаётся через adb) | Ёмкость аккумулятора (ASOC) без Shizuku |
 | `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок, список приложений для запрета интернета |
-| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/foldhelper/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
+| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `pm disable-user` и `pm enable`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/foldhelper/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
 
 ## Удаление
 
