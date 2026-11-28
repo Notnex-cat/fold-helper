@@ -96,6 +96,9 @@ class MainActivity : ComponentActivity(), Actions {
         BatteryWidget.refresh(this)
         reload()
         if (Links.isOn(this)) runLinks(all = false)
+        val app = applicationContext
+        // Запреты интернета могли остаться в системе от прошлой установки
+        thread { if (NetBlock.sync(app)) runOnUiThread { if (!isDestroyed) reload() } }
     }
 
     private fun reload() {

@@ -546,8 +546,9 @@ private fun NetworkSection(state: UiState, actions: Actions) {
     var showSystem by rememberSaveable { mutableStateOf(false) }
     // Порядок задаётся один раз при открытии: иначе строка уезжала бы из-под пальца после переключения
     LaunchedEffect(Unit) {
-        val blocked = state.netBlocked
         apps = withContext(Dispatchers.IO) {
+            NetBlock.sync(context)
+            val blocked = NetBlock.blocked(context)
             NetBlock.apps(context).sortedWith(compareBy({ it.packageName !in blocked }, { it.label.lowercase() }))
         }
     }
