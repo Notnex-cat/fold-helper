@@ -3,7 +3,6 @@ package com.notnex.foldhelper
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -29,7 +28,7 @@ object AppDisable {
         "com.android.providers.settings",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
-        "moe.shizuku.privileged.api",
+        SHIZUKU_PACKAGE,
     )
 
     /** Все приложения, кроме тех, что отключать нельзя. */
@@ -57,27 +56,19 @@ object AppDisable {
      */
     suspend fun disableAll(context: Context, names: Set<String>): Set<String> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        val installed = names.filterTo(mutableSetOf()) { it !in CRITICAL && it != context.packageName && isInstalled(pm, it) }
+        val installed = names.filterTo(mutableSetOf()) { it !in CRITICAL && it != context.packageName && AppList.info(pm, it, PackageManager.MATCH_DISABLED_COMPONENTS) != null }
         val targets = installed.filterNot { isDisabled(pm, it) }
         if (targets.isNotEmpty()) {
-            val userId = Process.myUid() / 100_000
-            Shell.use(context) { shell -> targets.forEach { shell.setAppEnabled(it, false, userId) } }
+            Shell.use(context) { shell -> targets.forEach { shell.setAppEnabled(it, false, userId()) } }
         }
         installed.filterTo(mutableSetOf()) { isDisabled(pm, it) }
-    }
-
-    private fun isInstalled(pm: PackageManager, packageName: String): Boolean = try {
-        pm.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
-        true
-    } catch (e: PackageManager.NameNotFoundException) {
-        false
     }
 
     /** Возвращает текст ошибки или null. */
     suspend fun set(context: Context, packageName: String, disable: Boolean): String? = withContext(Dispatchers.IO) {
         if (packageName in CRITICAL) return@withContext context.getString(R.string.app_critical)
         try {
-            val code = Shell.use(context) { it.setAppEnabled(packageName, !disable, Process.myUid() / 100_000) }
+            val code = Shell.use(context) { it.setAppEnabled(packageName, !disable, userId()) }
             when {
                 isDisabled(context.packageManager, packageName) == disable -> null
                 else -> context.getString(R.string.app_not_changed, code)

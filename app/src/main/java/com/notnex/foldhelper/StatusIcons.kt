@@ -3,7 +3,6 @@ package com.notnex.foldhelper
 import androidx.annotation.StringRes
 import android.content.Context
 import android.provider.Settings
-import android.util.Log
 
 /**
  * Скрытие значков строки состояния через `icon_blacklist`: SystemUI не показывает перечисленные слоты.
@@ -57,11 +56,6 @@ object StatusIcons {
     fun set(context: Context, icon: Icon, hide: Boolean) {
         val current = read(context)
         val next = if (hide) (current + icon.slots).distinct() else current.filter { it !in icon.slots }
-        try {
-            Settings.Secure.putString(context.contentResolver, KEY, next.joinToString(","))
-        } catch (e: SecurityException) {
-            // Нет WRITE_SECURE_SETTINGS: выдаётся через adb shell pm grant
-            Log.e(TAG, "no access to $KEY", e)
-        }
+        SystemSettings.writeGuarded(KEY) { Settings.Secure.putString(context.contentResolver, KEY, next.joinToString(",")) }
     }
 }

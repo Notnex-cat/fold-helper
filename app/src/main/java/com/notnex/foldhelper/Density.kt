@@ -1,6 +1,5 @@
 package com.notnex.foldhelper
 
-import android.os.Process
 import android.util.Log
 import android.view.Display
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -16,16 +15,14 @@ object Density {
         Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
     }
 
-    private val userId: Int get() = Process.myUid() / 100_000
-
     fun current(): Int = call("getBaseDisplayDensity", Display.DEFAULT_DISPLAY) as Int
 
     fun set(dpi: Int) {
-        call("setForcedDisplayDensityForUser", Display.DEFAULT_DISPLAY, dpi, userId)
+        call("setForcedDisplayDensityForUser", Display.DEFAULT_DISPLAY, dpi, userId())
     }
 
     fun reset() {
-        call("clearForcedDisplayDensityForUser", Display.DEFAULT_DISPLAY, userId)
+        call("clearForcedDisplayDensityForUser", Display.DEFAULT_DISPLAY, userId())
     }
 
     private fun call(name: String, vararg args: Int): Any? {

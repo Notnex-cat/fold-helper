@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.os.Process
 import android.text.format.DateFormat
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -69,8 +68,7 @@ object Links {
 
         val result = try {
             Shell.use(context) { shell ->
-                val userId = Process.myUid() / 100_000
-                val failed = targets.count { shell.allowAllLinks(it, userId) != 0 }
+                val failed = targets.count { shell.allowAllLinks(it, userId()) != 0 }
                 prefs(context).edit().putLong(Key.LINKS_SINCE, startedAt).apply()
                 context.getString(R.string.links_done, targets.size, failed)
             }

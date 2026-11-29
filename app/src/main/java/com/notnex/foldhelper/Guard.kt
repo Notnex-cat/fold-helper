@@ -1,6 +1,5 @@
 package com.notnex.foldhelper
 
-import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
@@ -38,13 +37,7 @@ object Guard {
     }
 
     private fun schedule(context: Context) {
-        val trigger = JobInfo.TriggerContentUri(Settings.Secure.getUriFor(LEFT), 0)
-        val job = JobInfo.Builder(JOB_GUARD, ComponentName(context, GuardJobService::class.java))
-            .addTriggerContentUri(trigger)
-            // 0 система сама поднимет до своего минимума
-            .setTriggerContentUpdateDelay(0)
-            .setTriggerContentMaxDelay(0)
-            .build()
+        val job = contentTriggerJob(context, JOB_GUARD, GuardJobService::class.java, listOf(Settings.Secure.getUriFor(LEFT)))
         context.getSystemService(JobScheduler::class.java).schedule(job)
     }
 
@@ -53,12 +46,7 @@ object Guard {
     }
 
     private fun write(context: Context, value: Float) {
-        try {
-            Settings.Secure.putFloat(context.contentResolver, LEFT, value)
-            Log.i(TAG, "$LEFT -> $value")
-        } catch (e: SecurityException) {
-            // Нет WRITE_SECURE_SETTINGS: выдаётся через adb shell pm grant
-            Log.e(TAG, "no access to $LEFT", e)
-        }
+        val written = SystemSettings.writeGuarded(LEFT) { Settings.Secure.putFloat(context.contentResolver, LEFT, value) }
+        if (written) Log.i(TAG, "$LEFT -> $value")
     }
 }

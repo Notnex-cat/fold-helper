@@ -2,7 +2,6 @@ package com.notnex.foldhelper
 
 import android.content.Context
 import android.provider.Settings
-import android.util.Log
 
 /** Скорость анимаций: те же три множителя, что в параметрах разработчика. */
 object Animations {
@@ -29,11 +28,6 @@ object Animations {
         KEYS.map { Settings.Global.getFloat(context.contentResolver, it, 1f) }
 
     fun set(context: Context, index: Int, scale: Float) {
-        try {
-            Settings.Global.putFloat(context.contentResolver, KEYS[index], scale)
-        } catch (e: SecurityException) {
-            // Нет WRITE_SECURE_SETTINGS: выдаётся через adb shell pm grant
-            Log.e(TAG, "no access to animation scales", e)
-        }
+        SystemSettings.writeGuarded(KEYS[index]) { Settings.Global.putFloat(context.contentResolver, KEYS[index], scale) }
     }
 }

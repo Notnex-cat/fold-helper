@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity(), Actions {
     /** Работает, только пока окно видно: в фоне слушателя нет. */
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == Display.DEFAULT_DISPLAY && displayKey() != shownDisplay) {
+            if (displayId == Display.DEFAULT_DISPLAY && Screens.current(this@MainActivity) != shownDisplay) {
                 noteScreen()
                 reload()
             }
@@ -128,8 +128,6 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     // Без DPI: смена плотности и так пересоздаёт окно, а лишний binder-вызов на каждое событие ни к чему
-    private fun displayKey(): String = Screens.current(this)
-
     override fun onResume() {
         super.onResume()
         Guard.sync(this)
@@ -148,7 +146,7 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     override fun installShizuku() {
-        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Restore.SHIZUKU}"))
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${SHIZUKU_PACKAGE}"))
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/RikkaApps/Shizuku/releases"))
         try {
             startActivity(market)
@@ -232,8 +230,8 @@ class MainActivity : ComponentActivity(), Actions {
     /** Запоминает DPI и яркость показанного экрана. Пишет в prefs, поэтому вызывается до reload(), а не из композиции. */
     private fun noteScreen() {
         val here = Screens.current(this)
-        Screens.remember(this, here)
-        shownDisplay = displayKey()
+        Screens.noteDpi(this, here)
+        shownDisplay = here
         val brightness = Settings.System
             .getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).coerceIn(1, 255)
         prefs(this).edit().putInt(Screens.seenBrightnessKey(here), brightness).apply()
@@ -502,6 +500,5 @@ class MainActivity : ComponentActivity(), Actions {
 
     private companion object {
         const val ACTION_WIDGET_ADDED = "com.notnex.foldhelper.WIDGET_ADDED"
-        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     }
 }

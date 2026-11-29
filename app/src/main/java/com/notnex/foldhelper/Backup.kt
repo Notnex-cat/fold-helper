@@ -108,11 +108,10 @@ object Backup {
             if (system.has("net_speed")) NetSpeed.set(context, system.getBoolean("net_speed"))
             if (system.has("battery_background")) BatteryBackground.set(context, system.getBoolean("battery_background"))
             if (system.has("hidden_icons")) {
-                try {
+                val written = SystemSettings.writeGuarded(ICONS) {
                     Settings.Secure.putString(context.contentResolver, ICONS, system.getString("hidden_icons"))
-                } catch (e: SecurityException) {
-                    error = context.getString(R.string.no_write_secure_settings)
                 }
+                if (!written) error = context.getString(R.string.no_write_secure_settings)
             }
             system.optJSONArray("animations")?.let { scales ->
                 for (i in 0 until minOf(scales.length(), 3)) Animations.set(context, i, scales.getDouble(i).toFloat())

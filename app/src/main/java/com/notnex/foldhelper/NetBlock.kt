@@ -163,7 +163,7 @@ object NetBlock {
         val pm = context.packageManager
         pm.getInstalledApplications(0)
             .filter { app ->
-                app.packageName != context.packageName && app.packageName != SHIZUKU &&
+                app.packageName != context.packageName && app.packageName != SHIZUKU_PACKAGE &&
                     app.uid >= Process.FIRST_APPLICATION_UID &&
                     // sharedUserId объявляют и одиночки (Firefox): важно, делит ли uid кто-то ещё
                     (pm.getPackagesForUid(app.uid)?.size ?: 0) <= 1 &&
@@ -172,13 +172,7 @@ object NetBlock {
             .map { AppList.entry(pm, it) }
     }
 
-    private fun uidOf(context: Context, name: String): Int? = try {
-        context.packageManager.getApplicationInfo(name, 0).uid
-    } catch (e: PackageManager.NameNotFoundException) {
-        null
-    }
-
-    private const val SHIZUKU = "moe.shizuku.privileged.api"
+    private fun uidOf(context: Context, name: String): Int? = AppList.info(context.packageManager, name)?.uid
 
     private fun bootCount(context: Context): Int =
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)

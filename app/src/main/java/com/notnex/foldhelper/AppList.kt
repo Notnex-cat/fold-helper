@@ -14,6 +14,13 @@ class AppEntry(val packageName: String, val label: String, val system: Boolean)
 object AppList {
     private const val SAMSUNG_PRELOAD = "com.samsung.android.app.omcagent"
 
+    /** ApplicationInfo пакета или null, если его нет в системе. */
+    fun info(pm: PackageManager, packageName: String, flags: Int = 0): ApplicationInfo? = try {
+        pm.getApplicationInfo(packageName, flags)
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
     fun entry(pm: PackageManager, app: ApplicationInfo): AppEntry =
         AppEntry(app.packageName, app.loadLabel(pm).toString(), isSystem(pm, app))
 

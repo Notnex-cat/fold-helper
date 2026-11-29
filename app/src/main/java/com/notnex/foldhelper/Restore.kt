@@ -19,8 +19,6 @@ import rikka.shizuku.Shizuku
  * которых ещё нет (после сброса их ставят не сразу), ждут своей установки.
  */
 object Restore {
-    const val SHIZUKU = "moe.shizuku.privileged.api"
-
     enum class Need { NONE, INSTALL_SHIZUKU, START_SHIZUKU, ALLOW_SHIZUKU, READY }
 
     class Done(val disabled: Int, val blocked: Int, val left: Int)
@@ -48,7 +46,7 @@ object Restore {
     /** Чего не хватает, чтобы восстановить очередь. */
     fun need(context: Context): Need = when {
         pending(context) == 0 -> Need.NONE
-        context.packageManager.getLaunchIntentForPackage(SHIZUKU) == null -> Need.INSTALL_SHIZUKU
+        context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) == null -> Need.INSTALL_SHIZUKU
         !Shizuku.pingBinder() -> Need.START_SHIZUKU
         Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED -> Need.ALLOW_SHIZUKU
         else -> Need.READY
@@ -58,12 +56,7 @@ object Restore {
     fun anyInstalled(context: Context): Boolean {
         val pm = context.packageManager
         return (toDisable(context) + toBlock(context)).any {
-            try {
-                pm.getApplicationInfo(it, PackageManager.MATCH_DISABLED_COMPONENTS)
-                true
-            } catch (e: PackageManager.NameNotFoundException) {
-                false
-            }
+            AppList.info(pm, it, PackageManager.MATCH_DISABLED_COMPONENTS) != null
         }
     }
 

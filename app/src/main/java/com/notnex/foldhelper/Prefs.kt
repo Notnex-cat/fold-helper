@@ -2,12 +2,18 @@ package com.notnex.foldhelper
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Process
 
 const val TAG = "FoldHelper"
 
 const val JOB_GUARD = 1
 const val JOB_SCREEN = 2
 const val JOB_LINKS = 3
+
+const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+
+/** Номер пользователя этого процесса (0 — основной): его ждут команды `pm` и Density. */
+fun userId(): Int = Process.myUid() / 100_000
 
 fun prefs(context: Context): SharedPreferences =
     context.getSharedPreferences("settings", Context.MODE_PRIVATE)

@@ -1,10 +1,8 @@
 package com.notnex.foldhelper
 
-import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
-import android.content.ComponentName
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.provider.Settings
@@ -23,7 +21,7 @@ object Screens {
     fun seenBrightnessKey(screen: String) = "seen_brightness_$screen"
 
     /** Последний замеченный DPI экрана: подставляется в поле, пока этот экран выключен. */
-    fun remember(context: Context, screen: String) {
+    fun noteDpi(context: Context, screen: String) {
         try {
             prefs(context).edit().putInt(seenDpiKey(screen), Density.current()).apply()
         } catch (e: Exception) {
@@ -73,9 +71,13 @@ object Screens {
     fun isOn(context: Context): Boolean = prefs(context).getBoolean(Key.SCREENS, false)
 
     // Внутренний экран Fold почти квадратный: короткая сторона 1968 px против 1080 px у внешнего
+    const val INNER_SHORT_SIDE_PX = 1968
+    const val OUTER_SHORT_SIDE_PX = 1080
+    private const val INNER_MIN_SHORT_SIDE_PX = 1500
+
     fun current(context: Context): String {
         val mode = mode(context)
-        return if (minOf(mode.physicalWidth, mode.physicalHeight) >= 1500) INNER else OUTER
+        return if (minOf(mode.physicalWidth, mode.physicalHeight) >= INNER_MIN_SHORT_SIDE_PX) INNER else OUTER
     }
 
     fun mode(context: Context): Display.Mode =
@@ -107,7 +109,7 @@ object Screens {
             captureFont(context, previous)
         }
         prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
-        remember(context, screen)
+        noteDpi(context, screen)
 
         val dpi = prefs.getInt(dpiKey(screen), 0)
         if (dpi > 0) setDensity(dpi)
@@ -226,11 +228,7 @@ object Screens {
             Settings.Secure.getUriFor("bottom_gesture_inset_scale"),
             Settings.Secure.getUriFor("back_gesture_inset_scale_right"),
         )
-        val job = JobInfo.Builder(JOB_SCREEN, ComponentName(context, ScreenJobService::class.java))
-            .apply { uris.forEach { addTriggerContentUri(JobInfo.TriggerContentUri(it, 0)) } }
-            .setTriggerContentUpdateDelay(0)
-            .setTriggerContentMaxDelay(0)
-            .build()
+        val job = contentTriggerJob(context, JOB_SCREEN, ScreenJobService::class.java, uris)
         context.getSystemService(JobScheduler::class.java).schedule(job)
     }
 }

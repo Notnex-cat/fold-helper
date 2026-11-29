@@ -13,6 +13,18 @@ object SystemSettings {
     fun getInt(context: Context, key: String, default: Int): Int =
         Settings.System.getInt(context.contentResolver, key, default)
 
+    /**
+     * Запись в Settings.Secure/Global. false — нет WRITE_SECURE_SETTINGS (выдаётся через adb shell pm grant),
+     * причина уже в логе.
+     */
+    fun writeGuarded(key: String, write: () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (e: SecurityException) {
+        Log.e(TAG, "no access to $key", e)
+        false
+    }
+
     /** false — запись не удалась: значит, приложение собрано под новый targetSdk или нет разрешения. */
     fun putInt(context: Context, key: String, value: Int): Boolean = try {
         Settings.System.putInt(context.contentResolver, key, value) && getInt(context, key, -1) == value

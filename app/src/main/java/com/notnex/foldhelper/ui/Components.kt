@@ -288,11 +288,11 @@ fun RoundButton(symbol: String, description: String, size: Dp = 44.dp, onClick: 
 }
 
 @Composable
-fun Segmented(
-    options: List<Pair<String, String>>,
-    selected: String,
+fun <T> Segmented(
+    options: List<Pair<T, String>>,
+    selected: T,
     height: Dp = 40.dp,
-    onSelect: (String) -> Unit,
+    onSelect: (T) -> Unit,
 ) {
     val colors = LocalOneColors.current
     Row(
