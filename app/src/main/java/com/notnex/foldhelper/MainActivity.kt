@@ -56,7 +56,10 @@ class MainActivity : ComponentActivity(), Actions {
     /** Работает, только пока окно видно: в фоне слушателя нет. */
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == Display.DEFAULT_DISPLAY && displayKey() != shownDisplay) reload()
+            if (displayId == Display.DEFAULT_DISPLAY && displayKey() != shownDisplay) {
+                noteScreen()
+                reload()
+            }
         }
 
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -116,6 +119,7 @@ class MainActivity : ComponentActivity(), Actions {
         Screens.sync(this)
         Links.schedule(this)
         BatteryWidget.refresh(this)
+        noteScreen()
         reload()
         if (Links.isOn(this)) runLinks(all = false)
         val app = applicationContext
@@ -191,30 +195,43 @@ class MainActivity : ComponentActivity(), Actions {
     }
 
     private fun saveSettings(uri: Uri) {
-        val error = try {
-            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.export(this).toByteArray()) }
-            null
-        } catch (e: Exception) {
-            Log.e(TAG, "export failed", e)
-            getString(R.string.export_failed, e.message)
+        val app = applicationContext
+        thread {
+            val error = try {
+                app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.export(app).toByteArray()) }
+                null
+            } catch (e: Exception) {
+                Log.e(TAG, "export failed", e)
+                app.getString(R.string.export_failed, e.message)
+            }
+            // Итог показываем и после закрытия окна: файл уже записан или нет
+            runOnUiThread { Toast.makeText(app, error ?: app.getString(R.string.export_done), Toast.LENGTH_SHORT).show() }
         }
-        toast(error ?: getString(R.string.export_done))
     }
 
     private fun loadSettings(uri: Uri) {
-        val error = try {
-            val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-            Backup.import(this, text)
-        } catch (e: Exception) {
-            Log.e(TAG, "import failed", e)
-            getString(R.string.import_failed, e.message)
-        }
-        toast(error ?: getString(R.string.import_done))
-        reload()
-        if (error == null) {
-            // Shizuku запущен, но без разрешения: сразу спросить, чтобы вернуть остальное
-            if (Restore.need(this) == Restore.Need.ALLOW_SHIZUKU) Shizuku.requestPermission(1)
-            tryRestore()
+        val app = applicationContext
+        thread {
+            val result = try {
+                val text = app.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                Backup.import(app, text)
+            } catch (e: Exception) {
+                Log.e(TAG, "import failed", e)
+                Backup.ImportResult(false, app.getString(R.string.import_failed, e.message))
+            }
+            runOnUiThread {
+                // Настройки уже записаны, поэтому применяем их, даже если окно закрыли
+                if (result.applied) Backup.applyNow(app)
+                Toast.makeText(app, result.error ?: app.getString(R.string.import_done), Toast.LENGTH_SHORT).show()
+                if (isDestroyed) return@runOnUiThread
+                noteScreen()
+                reload()
+                if (result.applied) {
+                    // Shizuku запущен, но без разрешения: сразу спросить, чтобы вернуть остальное
+                    if (Restore.need(this) == Restore.Need.ALLOW_SHIZUKU) Shizuku.requestPermission(1)
+                    tryRestore()
+                }
+            }
         }
     }
 
@@ -222,15 +239,20 @@ class MainActivity : ComponentActivity(), Actions {
         refresh++
     }
 
-    private fun readState(): UiState {
-        val prefs = prefs(this)
+    /** Запоминает DPI и яркость показанного экрана. Пишет в prefs, поэтому вызывается до reload(), а не из композиции. */
+    private fun noteScreen() {
         val here = Screens.current(this)
-        val mode = Screens.mode(this)
         Screens.remember(this, here)
         shownDisplay = displayKey()
         val brightness = Settings.System
             .getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).coerceIn(1, 255)
-        prefs.edit().putInt(Screens.seenBrightnessKey(here), brightness).apply()
+        prefs(this).edit().putInt(Screens.seenBrightnessKey(here), brightness).apply()
+    }
+
+    private fun readState(): UiState {
+        val prefs = prefs(this)
+        val here = Screens.current(this)
+        val mode = Screens.mode(this)
         val running = Shizuku.pingBinder()
         return UiState(
             canWriteSecure = checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) ==
@@ -347,6 +369,7 @@ class MainActivity : ComponentActivity(), Actions {
             Screens.isOn(this) -> toast(getString(R.string.dpi_later))
             else -> toast(getString(R.string.dpi_saved_off))
         }
+        noteScreen()
         reload()
     }
 
@@ -362,10 +385,13 @@ class MainActivity : ComponentActivity(), Actions {
         } else {
             toast(getString(R.string.dpi_reset_other))
         }
+        noteScreen()
         reload()
     }
 
     override fun setBrightness(screen: String, value: Int) {
+        // Apply(force) перепишет все параметры экрана сохранёнными: сначала забрать то, что менялось из шторки
+        Screens.captureCurrent(this)
         prefs(this).edit().putInt(Screens.brightnessKey(screen), value).apply()
         if (screen == Screens.current(this)) Screens.apply(this, force = true)
         reload()
@@ -377,6 +403,7 @@ class MainActivity : ComponentActivity(), Actions {
      * чтобы шрифт этого экрана не переехал на другой.
      */
     override fun setFontScale(screen: String, value: Float) {
+        Screens.captureCurrent(this)
         val prefs = prefs(this)
         val edit = prefs.edit()
         if (value <= 0f) {
@@ -393,6 +420,7 @@ class MainActivity : ComponentActivity(), Actions {
 
     // Как у яркости: пишем выбор и сразу применяем, не захватывая значение из системы, чтобы оно не перетёрло выбор
     override fun setRotation(screen: String, value: Int) {
+        Screens.captureCurrent(this)
         val edit = prefs(this).edit()
         if (value < 0) edit.remove(Screens.rotationKey(screen)) else edit.putInt(Screens.rotationKey(screen), value)
         edit.apply()
@@ -402,6 +430,7 @@ class MainActivity : ComponentActivity(), Actions {
 
     /** Минимум выше максимума подтягивает максимум, максимум ниже минимума опускает минимум. */
     override fun setRefreshRate(screen: String, max: Boolean, hz: Int) {
+        Screens.captureCurrent(this)
         val prefs = prefs(this)
         val minKey = Screens.minRefreshKey(screen)
         val maxKey = Screens.maxRefreshKey(screen)

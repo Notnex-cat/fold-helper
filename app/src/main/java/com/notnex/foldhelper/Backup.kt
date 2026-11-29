@@ -16,10 +16,20 @@ object Backup {
     private const val FORMAT = 1
     private const val ICONS = "icon_blacklist"
 
-    /** Состояние текущего экрана, кеши и то, что приложение берёт из системы, не переносятся. */
+    /**
+     * Результат импорта: [applied] — настройки записаны (тогда нужен [applyNow]), [error] — что пошло не так.
+     * Не принятый файл (не наш, битый) — applied = false: ничего не записано.
+     */
+    class ImportResult(val applied: Boolean, val error: String?)
+
+    /**
+     * Состояние текущего экрана, кеши, очередь восстановления и то, что приложение берёт из системы, не переносятся.
+     * Очередь уходит в файл отдельными списками, а LINKS_SINCE привязан к этому телефону.
+     */
     private fun portable(key: String): Boolean =
-        key != Key.LAST_SCREEN && key != Key.LINKS_STATUS && key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED &&
-            !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_")
+        key != Key.LAST_SCREEN && key != Key.LINKS_STATUS && key != Key.LINKS_SINCE &&
+            key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED &&
+            !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_") && !key.startsWith("restore_")
 
     fun export(context: Context): String {
         val saved = JSONObject()
@@ -48,20 +58,21 @@ object Backup {
             .put("version", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
             .put("prefs", saved)
             .put("system", system)
-            .put("disabled_apps", JSONArray(AppDisable.disabled(context).sorted()))
-            .put("net_blocked", JSONArray(NetBlock.blocked(context).sorted()))
+            // Вместе с очередью восстановления: без Shizuku она ещё не применена, и повторный экспорт её не потеряет
+            .put("disabled_apps", JSONArray((AppDisable.disabled(context) + Restore.toDisable(context)).sorted()))
+            .put("net_blocked", JSONArray((NetBlock.blocked(context) + Restore.toBlock(context)).sorted()))
             .toString(2)
     }
 
-    /** Возвращает текст ошибки или null. */
-    fun import(context: Context, text: String): String? {
+    /** Блокирует поток, на главном не вызывать. После успешного результата на главном потоке вызвать [applyNow]. */
+    fun import(context: Context, text: String): ImportResult {
         val root = try {
             JSONObject(text)
         } catch (e: Exception) {
-            return context.getString(R.string.import_not_settings)
+            return ImportResult(false, context.getString(R.string.import_not_settings))
         }
-        if (root.optString("app") != APP) return context.getString(R.string.import_not_ours)
-        if (root.optInt("format") > FORMAT) return context.getString(R.string.import_newer)
+        if (root.optString("app") != APP) return ImportResult(false, context.getString(R.string.import_not_ours))
+        if (root.optInt("format") > FORMAT) return ImportResult(false, context.getString(R.string.import_newer))
 
         val saved = root.optJSONObject("prefs") ?: JSONObject()
         val edit = prefs(context).edit()
@@ -81,7 +92,12 @@ object Backup {
                 }
             }
         }
-        edit.commit()
+        // Отсчёт проверки ссылок — с момента импорта, а не с даты на старом телефоне
+        if (saved.optJSONObject(Key.LINKS)?.optBoolean("value") == true) edit.putLong(Key.LINKS_SINCE, System.currentTimeMillis())
+        edit.apply()
+
+        // Дальше настройки уже записаны: ошибку запоминаем и доводим импорт до конца
+        var error: String? = null
 
         root.optJSONObject("system")?.let { system ->
             if (system.has("gesture_hint")) GestureHint.set(context, system.getBoolean("gesture_hint"))
@@ -91,7 +107,7 @@ object Backup {
                 try {
                     Settings.Secure.putString(context.contentResolver, ICONS, system.getString("hidden_icons"))
                 } catch (e: SecurityException) {
-                    return context.getString(R.string.no_write_secure_settings)
+                    error = context.getString(R.string.no_write_secure_settings)
                 }
             }
             system.optJSONArray("animations")?.let { scales ->
@@ -108,13 +124,17 @@ object Backup {
             list("net_blocked") - NetBlock.blocked(context),
         )
 
-        // Применить сразу: жест слева, DPI и яркость текущего экрана, проверку ссылок
-        Guard.sync(context)
+        return ImportResult(true, error)
+    }
+
+    /** Применить сразу: жест слева, DPI и яркость текущего экрана, проверку ссылок. На главном потоке. */
+    fun applyNow(context: Context) {
+        // set, а не sync: выключенный в файле жест должен действительно вернуться
+        Guard.set(context, Guard.isOn(context))
         prefs(context).edit().remove(Key.LAST_SCREEN).apply()
         Screens.sync(context)
         Screens.apply(context, force = true)
         Links.schedule(context)
-        return null
     }
 
 }

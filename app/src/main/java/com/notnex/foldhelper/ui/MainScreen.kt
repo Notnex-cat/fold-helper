@@ -258,8 +258,6 @@ private fun StackScreen(state: UiState, refresh: Int, actions: Actions, open: Se
             setOpen(null)
         }
     }
-    // Раздел открыт, а анимации к нему не было (восстановление окна): показать сразу целиком
-    LaunchedEffect(Unit) { if (open != null) shown.snapTo(1f) }
 
     PredictiveBackHandler(enabled = open != null) { events ->
         try {
