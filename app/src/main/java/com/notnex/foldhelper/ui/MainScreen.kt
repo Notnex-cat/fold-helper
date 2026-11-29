@@ -658,28 +658,35 @@ private fun RotationControls(screen: String, state: UiState, actions: Actions) {
 @Composable
 private fun RefreshControls(screen: String, state: UiState, actions: Actions) {
     val values = state.screens.getValue(screen)
-    RefreshSlider(screen, false, values.minRefresh, actions)
-    RefreshSlider(screen, true, values.maxRefresh, actions)
+    val context = LocalContext.current
+    val rates = remember(state.here, state.widthPx, state.heightPx) { Screens.supportedRates(context) }
+    RefreshSlider(screen, false, values.minRefresh, values.maxRefresh, rates, actions)
+    RefreshSlider(screen, true, values.maxRefresh, values.minRefresh, rates, actions)
     Caption(stringResource(R.string.refresh_note))
 }
 
-/** Дискретный ползунок по индексам [Screens.REFRESH_RATES]; значение применяется по отпусканию. */
+/**
+ * Плавный ползунок: [Screens.REFRESH_AUTO_POSITION] — «Авто», выше — частота в Гц. Значение применяется по отпусканию.
+ * Под ним — что даст экран, если выбранной частоты среди его режимов нет. Другой предел берётся из сохранённого.
+ */
 @Composable
-private fun RefreshSlider(screen: String, max: Boolean, saved: Int, actions: Actions) {
-    val rates = Screens.REFRESH_RATES
-    val savedIndex = rates.indexOf(saved).coerceAtLeast(0)
+private fun RefreshSlider(screen: String, max: Boolean, saved: Int, other: Int, rates: List<Int>, actions: Actions) {
+    val auto = Screens.REFRESH_AUTO_POSITION
+    val savedPosition = if (saved > 0) saved.coerceIn(Screens.REFRESH_MIN_HZ, Screens.REFRESH_MAX_HZ) else auto
     // Сохранённое значение может измениться само: минимум выше максимума подтягивает максимум
-    var index by remember(screen, savedIndex) { mutableIntStateOf(savedIndex) }
-    val hz = rates[index]
+    var position by remember(screen, savedPosition) { mutableIntStateOf(savedPosition) }
+    val hz = if (position == auto) 0 else position
+    val actual = Screens.effectiveRate(rates, hz, max, other).takeIf { it != hz && it > 0 }
+    val value = if (hz == 0) stringResource(R.string.refresh_auto) else stringResource(R.string.refresh_hz, hz)
     InfoRow(
         stringResource(if (max) R.string.refresh_max else R.string.refresh_min),
-        if (hz == 0) stringResource(R.string.refresh_auto) else stringResource(R.string.refresh_hz, hz),
+        if (actual == null) value else value + "\n" + stringResource(R.string.refresh_actual, actual),
     )
     OneSlider(
-        value = index.toFloat(),
-        range = 0f..(rates.size - 1).toFloat(),
-        onChange = { index = it.roundToInt() },
-        onFinished = { actions.setRefreshRate(screen, max, rates[index]) },
+        value = position.toFloat(),
+        range = auto.toFloat()..Screens.REFRESH_MAX_HZ.toFloat(),
+        onChange = { position = it.roundToInt() },
+        onFinished = { actions.setRefreshRate(screen, max, if (position == auto) 0 else position) },
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
     )
 }

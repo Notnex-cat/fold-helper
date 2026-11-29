@@ -10,6 +10,7 @@ import android.hardware.display.DisplayManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
+import kotlin.math.roundToInt
 
 /** Свои DPI, яркость, автоповорот и пределы частоты обновления для внешнего и внутреннего экрана. */
 object Screens {
@@ -36,8 +37,34 @@ object Screens {
     /** Максимальная частота экрана в Гц; 0 или нет ключа — «Авто». */
     fun maxRefreshKey(screen: String) = "max_hz_$screen"
 
-    /** Частоты, которые бывают у экрана, по возрастанию; 0 — «Авто». Ползунок ходит по индексам этого списка. */
-    val REFRESH_RATES = listOf(0, 24, 30, 48, 60, 80, 120)
+    /** Границы частоты на ползунке в Гц; на позиции [REFRESH_AUTO_POSITION] стоит «Авто» (0 в prefs). */
+    const val REFRESH_MIN_HZ = 10
+    const val REFRESH_MAX_HZ = 120
+    const val REFRESH_AUTO_POSITION = REFRESH_MIN_HZ - 1
+
+    /** Целые частоты режимов активного экрана по возрастанию, без дублей. */
+    fun supportedRates(context: Context): List<Int> {
+        val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val current = display.mode
+        val modes = display.supportedModes.toList()
+        // Режимы с другим разрешением на этом экране не включить, поэтому берём только с текущим
+        val same = modes.filter {
+            it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+        }
+        return (same.ifEmpty { modes }).map { it.refreshRate.roundToInt() }.distinct().sorted()
+    }
+
+    /**
+     * Какую частоту реально даст экран. Максимум округляется вниз до режима, минимум без максимума — вверх,
+     * а если максимум ниже подобранного минимума, побеждает максимум. 0 — «Авто», подпись не нужна.
+     */
+    fun effectiveRate(rates: List<Int>, hz: Int, max: Boolean, otherHz: Int): Int {
+        if (hz <= 0 || rates.isEmpty()) return 0
+        val floor = { value: Int -> rates.lastOrNull { it <= value } ?: rates.first() }
+        if (max) return floor(hz)
+        val up = rates.firstOrNull { it >= hz } ?: rates.last()
+        return if (otherHz > 0) minOf(up, floor(otherHz)) else up
+    }
 
     private const val MIN_REFRESH_RATE = "min_refresh_rate"
     private const val PEAK_REFRESH_RATE = "peak_refresh_rate"
@@ -98,8 +125,13 @@ object Screens {
     /** Пределы частоты: ставим только выбранные у этого экрана, а «Авто» снимаем, только если значение поставили сами. */
     private fun applyRefresh(context: Context, screen: String) {
         val prefs = prefs(context)
-        setRate(context, MIN_REFRESH_RATE, Key.REFRESH_FORCED, prefs.getInt(minRefreshKey(screen), 0))
-        setRate(context, PEAK_REFRESH_RATE, Key.REFRESH_MAX_FORCED, prefs.getInt(maxRefreshKey(screen), 0))
+        var min = prefs.getInt(minRefreshKey(screen), 0)
+        val max = prefs.getInt(maxRefreshKey(screen), 0)
+        // Один максимум ниже второго режима система поднимает до него (10 даёт 24 Гц); настоящий минимум — только с минимумом
+        val rates = supportedRates(context)
+        if (min <= 0 && max > 0 && rates.size >= 2 && max < rates[1]) min = rates[0]
+        setRate(context, MIN_REFRESH_RATE, Key.REFRESH_FORCED, min)
+        setRate(context, PEAK_REFRESH_RATE, Key.REFRESH_MAX_FORCED, max)
     }
 
     private fun setRate(context: Context, systemKey: String, flag: String, hz: Int) {

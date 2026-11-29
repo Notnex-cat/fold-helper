@@ -122,6 +122,7 @@
     <string name="refresh_max">Максимум</string>
     <string name="refresh_auto">Авто</string>
     <string name="refresh_hz">%1$d Гц</string>
+    <string name="refresh_actual">Экран даст %1$d Гц</string>
     <string name="refresh_note">Чем выше минимум, тем больше расход батареи. Если в настройках экрана выбрана стандартная частота, выше 60 Гц не поднимется</string>
 
     <!-- Ссылки -->
