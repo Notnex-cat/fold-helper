@@ -18,7 +18,7 @@ object Backup {
 
     /** Состояние текущего экрана, кеши и то, что приложение берёт из системы, не переносятся. */
     private fun portable(key: String): Boolean =
-        key != Key.LAST_SCREEN && key != Key.LINKS_STATUS && key != Key.REFRESH_FORCED &&
+        key != Key.LAST_SCREEN && key != Key.LINKS_STATUS && key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED &&
             !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_")
 
     fun export(context: Context): String {

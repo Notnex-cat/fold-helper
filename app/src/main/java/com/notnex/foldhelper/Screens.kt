@@ -11,7 +11,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Display
 
-/** Свои DPI, яркость, автоповорот и частота 120 Гц для внешнего и внутреннего экрана. */
+/** Свои DPI, яркость, автоповорот и пределы частоты обновления для внешнего и внутреннего экрана. */
 object Screens {
     const val OUTER = "outer"
     const val INNER = "inner"
@@ -31,9 +31,16 @@ object Screens {
     fun brightnessKey(screen: String) = "brightness_$screen"
     /** Автоповорот экрана: 1 — включён, 0 — выключен, ключа нет — не менять. */
     fun rotationKey(screen: String) = "rotation_$screen"
-    fun refreshKey(screen: String) = "refresh120_$screen"
+    /** Минимальная частота экрана в Гц; 0 или нет ключа — «Авто», системное значение не трогаем. */
+    fun minRefreshKey(screen: String) = "min_hz_$screen"
+    /** Максимальная частота экрана в Гц; 0 или нет ключа — «Авто». */
+    fun maxRefreshKey(screen: String) = "max_hz_$screen"
+
+    /** Частоты, которые бывают у экрана, по возрастанию; 0 — «Авто». Ползунок ходит по индексам этого списка. */
+    val REFRESH_RATES = listOf(0, 24, 30, 48, 60, 80, 120)
 
     private const val MIN_REFRESH_RATE = "min_refresh_rate"
+    private const val PEAK_REFRESH_RATE = "peak_refresh_rate"
 
     fun isOn(context: Context): Boolean = prefs(context).getBoolean(Key.SCREENS, false)
 
@@ -88,25 +95,33 @@ object Screens {
         Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
     }
 
-    /** «Всегда 120 Гц»: ставим 120 только пока включено у этого экрана и снимаем только то, что поставили сами. */
+    /** Пределы частоты: ставим только выбранные у этого экрана, а «Авто» снимаем, только если значение поставили сами. */
     private fun applyRefresh(context: Context, screen: String) {
         val prefs = prefs(context)
-        if (prefs.getBoolean(refreshKey(screen), false)) {
-            if (SystemSettings.putString(context, MIN_REFRESH_RATE, "120.0")) {
-                prefs.edit().putBoolean(Key.REFRESH_FORCED, true).apply()
-            }
-        } else {
-            releaseRefresh(context)
+        setRate(context, MIN_REFRESH_RATE, Key.REFRESH_FORCED, prefs.getInt(minRefreshKey(screen), 0))
+        setRate(context, PEAK_REFRESH_RATE, Key.REFRESH_MAX_FORCED, prefs.getInt(maxRefreshKey(screen), 0))
+    }
+
+    private fun setRate(context: Context, systemKey: String, flag: String, hz: Int) {
+        val prefs = prefs(context)
+        if (hz <= 0) {
+            releaseRate(context, systemKey, flag)
+        } else if (SystemSettings.putString(context, systemKey, "$hz.0")) {
+            prefs.edit().putBoolean(flag, true).apply()
         }
     }
 
-    /** Возвращает «0», если 120 Гц поставило приложение; чужое значение (например, из adb) не трогает. */
-    private fun releaseRefresh(context: Context) {
+    /** Возвращает «0», если значение поставило приложение; чужое (например, из adb) не трогает. */
+    private fun releaseRate(context: Context, systemKey: String, flag: String) {
         val prefs = prefs(context)
-        if (!prefs.getBoolean(Key.REFRESH_FORCED, false)) return
-        if (SystemSettings.putString(context, MIN_REFRESH_RATE, "0")) {
-            prefs.edit().remove(Key.REFRESH_FORCED).apply()
-        }
+        if (!prefs.getBoolean(flag, false)) return
+        if (SystemSettings.putString(context, systemKey, "0")) prefs.edit().remove(flag).apply()
+    }
+
+    /** Выключение всей функции: снять пределы частоты, которые ставило приложение. */
+    private fun releaseRefresh(context: Context) {
+        releaseRate(context, MIN_REFRESH_RATE, Key.REFRESH_FORCED)
+        releaseRate(context, PEAK_REFRESH_RATE, Key.REFRESH_MAX_FORCED)
     }
 
     /** При открытии приложения: яркость, выставленная из шторки, становится яркостью этого экрана. */

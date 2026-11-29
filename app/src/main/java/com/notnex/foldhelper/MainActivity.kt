@@ -256,7 +256,8 @@ class MainActivity : ComponentActivity(), Actions {
                     // Пока экран ни разу не видели, ориентиром служит середина шкалы, а не ноль
                     seenBrightness = prefs.getInt(Screens.seenBrightnessKey(it), 128),
                     rotation = prefs.getInt(Screens.rotationKey(it), -1),
-                    alwaysMaxRefresh = prefs.getBoolean(Screens.refreshKey(it), false),
+                    minRefresh = prefs.getInt(Screens.minRefreshKey(it), 0),
+                    maxRefresh = prefs.getInt(Screens.maxRefreshKey(it), 0),
                 )
             },
             shizukuRunning = running,
@@ -378,8 +379,17 @@ class MainActivity : ComponentActivity(), Actions {
         reload()
     }
 
-    override fun setAlwaysMaxRefresh(screen: String, on: Boolean) {
-        prefs(this).edit().putBoolean(Screens.refreshKey(screen), on).apply()
+    /** Минимум выше максимума подтягивает максимум, максимум ниже минимума опускает минимум. */
+    override fun setRefreshRate(screen: String, max: Boolean, hz: Int) {
+        val prefs = prefs(this)
+        val minKey = Screens.minRefreshKey(screen)
+        val maxKey = Screens.maxRefreshKey(screen)
+        var min = if (max) prefs.getInt(minKey, 0) else hz
+        var top = if (max) hz else prefs.getInt(maxKey, 0)
+        if (min > 0 && top > 0 && min > top) {
+            if (max) min = top else top = min
+        }
+        prefs.edit().putInt(minKey, min).putInt(maxKey, top).apply()
         if (screen == Screens.current(this)) Screens.apply(this, force = true)
         reload()
     }

@@ -130,7 +130,9 @@ data class ScreenState(
     val brightness: Int,
     val seenBrightness: Int,
     val rotation: Int,
-    val alwaysMaxRefresh: Boolean,
+    /** Пределы частоты в Гц, 0 — «Авто». */
+    val minRefresh: Int,
+    val maxRefresh: Int,
 )
 
 interface Actions {
@@ -148,7 +150,7 @@ interface Actions {
     fun resetDpi(screen: String)
     fun setBrightness(screen: String, value: Int)
     fun setRotation(screen: String, value: Int)
-    fun setAlwaysMaxRefresh(screen: String, on: Boolean)
+    fun setRefreshRate(screen: String, max: Boolean, hz: Int)
     fun requestShizuku()
     fun openShizuku()
     fun setAutoLinks(on: Boolean)
@@ -543,11 +545,7 @@ private fun ScreensSection(state: UiState, actions: Actions) {
                 RowDivider()
                 RotationControls(selected, state, actions)
                 RowDivider()
-                SwitchRow(
-                    stringResource(R.string.always_max_refresh),
-                    state.screens.getValue(selected).alwaysMaxRefresh,
-                    stringResource(R.string.always_max_refresh_note),
-                ) { actions.setAlwaysMaxRefresh(selected, it) }
+                RefreshControls(selected, state, actions)
             }
         }
         if (!on) {
@@ -655,6 +653,35 @@ private fun RotationControls(screen: String, state: UiState, actions: Actions) {
             rotation.toString(),
         ) { actions.setRotation(screen, it.toInt()) }
     }
+}
+
+@Composable
+private fun RefreshControls(screen: String, state: UiState, actions: Actions) {
+    val values = state.screens.getValue(screen)
+    RefreshSlider(screen, false, values.minRefresh, actions)
+    RefreshSlider(screen, true, values.maxRefresh, actions)
+    Caption(stringResource(R.string.refresh_note))
+}
+
+/** Дискретный ползунок по индексам [Screens.REFRESH_RATES]; значение применяется по отпусканию. */
+@Composable
+private fun RefreshSlider(screen: String, max: Boolean, saved: Int, actions: Actions) {
+    val rates = Screens.REFRESH_RATES
+    val savedIndex = rates.indexOf(saved).coerceAtLeast(0)
+    // Сохранённое значение может измениться само: минимум выше максимума подтягивает максимум
+    var index by remember(screen, savedIndex) { mutableIntStateOf(savedIndex) }
+    val hz = rates[index]
+    InfoRow(
+        stringResource(if (max) R.string.refresh_max else R.string.refresh_min),
+        if (hz == 0) stringResource(R.string.refresh_auto) else stringResource(R.string.refresh_hz, hz),
+    )
+    OneSlider(
+        value = index.toFloat(),
+        range = 0f..(rates.size - 1).toFloat(),
+        onChange = { index = it.roundToInt() },
+        onFinished = { actions.setRefreshRate(screen, max, rates[index]) },
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+    )
 }
 
 @Composable

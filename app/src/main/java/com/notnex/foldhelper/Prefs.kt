@@ -16,8 +16,10 @@ object Key {
     const val BLOCK_LEFT = "block_left"
     const val SCREENS = "screens"
     const val LAST_SCREEN = "last_screen"
-    /** Служебный флаг: min_refresh_rate = 120 поставило приложение, а не пользователь. В экспорт не входит. */
+    /** Служебный флаг: min_refresh_rate поставило приложение, а не пользователь. В экспорт не входит. */
     const val REFRESH_FORCED = "refresh_forced"
+    /** То же для peak_refresh_rate. В экспорт не входит. */
+    const val REFRESH_MAX_FORCED = "refresh_max_forced"
     const val LINKS = "links"
     const val LINKS_SINCE = "links_since"
     const val LINKS_STATUS = "links_status"

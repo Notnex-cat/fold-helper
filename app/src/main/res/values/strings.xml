@@ -118,8 +118,11 @@
     <string name="rotate_keep">Не менять</string>
     <string name="rotate_on">Вкл</string>
     <string name="rotate_off">Выкл</string>
-    <string name="always_max_refresh">Всегда 120 Гц</string>
-    <string name="always_max_refresh_note">Экран не снижает частоту даже на неподвижной картинке, расход батареи выше</string>
+    <string name="refresh_min">Минимум</string>
+    <string name="refresh_max">Максимум</string>
+    <string name="refresh_auto">Авто</string>
+    <string name="refresh_hz">%1$d Гц</string>
+    <string name="refresh_note">Чем выше минимум, тем больше расход батареи. Если в настройках экрана выбрана стандартная частота, выше 60 Гц не поднимется</string>
 
     <!-- Ссылки -->
     <string name="links_auto">Включать новым приложениям</string>
