@@ -1,13 +1,7 @@
 package com.notnex.foldhelper.ui
 
-import com.notnex.foldhelper.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,6 +26,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
@@ -41,22 +36,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.notnex.foldhelper.R
 
 private val CardShape = RoundedCornerShape(26.dp)
 private val RowPadding = 20.dp
 
 @Composable
-fun OneCard(content: @Composable ColumnScope.() -> Unit) {
+fun OneCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(CardShape).background(LocalOneColors.current.card),
+        Modifier.fillMaxWidth().clip(CardShape).background(LocalOneColors.current.card).then(modifier),
         content = content,
     )
 }
@@ -300,15 +300,18 @@ fun Segmented(
     ) {
         options.forEach { (key, label) ->
             val active = key == selected
+            // Гаснет в прозрачный того же цвета: через Color.Transparent заливка темнела бы по пути
+            val fill by animateColorAsState(if (active) colors.field else colors.field.copy(alpha = 0f), label = "segment")
+            val ink by animateColorAsState(if (active) colors.accent else colors.secondary, label = "segmentText")
             Box(
                 Modifier.weight(1f).height(height).clip(CircleShape)
-                    .background(if (active) colors.field else Color.Transparent)
+                    .background(fill)
                     .selectable(selected = active, role = Role.Tab) { onSelect(key) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
-                    color = if (active) colors.accent else colors.secondary,
+                    color = ink,
                     fontSize = 15.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                 )
@@ -334,9 +337,10 @@ fun VerticalDivider() {
 @Composable
 fun CategoryRow(section: Section, summary: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalOneColors.current
+    val fill by animateColorAsState(if (selected) colors.field else colors.field.copy(alpha = 0f), label = "category")
     Row(
         Modifier.fillMaxWidth()
-            .background(if (selected) colors.field else Color.Transparent)
+            .background(fill)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 64.dp)
             .padding(horizontal = RowPadding, vertical = 12.dp),

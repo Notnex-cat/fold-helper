@@ -1,33 +1,40 @@
 package com.notnex.foldhelper.ui
 
-import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
-import com.notnex.foldhelper.Animations
-import com.notnex.foldhelper.R
-import com.notnex.foldhelper.StatusIcons
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,44 +50,50 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.annotation.StringRes
-import com.notnex.foldhelper.BatteryWidget
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.foundation.Image
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.notnex.foldhelper.BatteryHealth
-import com.notnex.foldhelper.Restore
+import com.notnex.foldhelper.Animations
 import com.notnex.foldhelper.AppDisable
-import com.notnex.foldhelper.AppList
 import com.notnex.foldhelper.AppEntry
+import com.notnex.foldhelper.AppList
+import com.notnex.foldhelper.BatteryHealth
+import com.notnex.foldhelper.BatteryWidget
 import com.notnex.foldhelper.NetBlock
+import com.notnex.foldhelper.R
+import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.Screens
+import com.notnex.foldhelper.StatusIcons
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -244,12 +257,33 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                     Pane(Modifier.weight(0.42f)) { SectionList(state, shown, actions) { openName = it.name } }
                     Spacer(Modifier.width(12.dp))
-                    Pane(Modifier.weight(0.58f)) { SectionContent(shown!!, state, refresh, actions) }
+                    // У каждого раздела своя панель: новый открывается с начала и проявляется
+                    AnimatedContent(
+                        targetState = shown!!,
+                        modifier = Modifier.weight(0.58f),
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 }) togetherWith fadeOut(tween(90))
+                        },
+                        label = "pane",
+                    ) { section ->
+                        Pane(Modifier.fillMaxWidth()) { SectionContent(section, state, refresh, actions) }
+                    }
                 }
             } else {
-                Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                    if (shown == null) SectionList(state, null, actions) { openName = it.name }
-                    else SectionContent(shown, state, refresh, actions)
+                AnimatedContent(
+                    targetState = shown,
+                    transitionSpec = {
+                        // Раздел приезжает справа, возврат к списку — слева, как в настройках
+                        val direction = if (targetState != null) 1 else -1
+                        (slideInHorizontally(tween(260)) { direction * it / 6 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(260)) { -direction * it / 6 } + fadeOut(tween(120)))
+                    },
+                    label = "section",
+                ) { section ->
+                    Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        if (section == null) SectionList(state, null, actions) { openName = it.name }
+                        else SectionContent(section, state, refresh, actions)
+                    }
                 }
             }
         }
@@ -535,14 +569,16 @@ private fun ScreensSection(state: UiState, actions: Actions) {
     var selected by remember(state.here) { mutableStateOf(state.here) }
     // Выключено — работают настройки системы, один DPI и одна яркость на оба экрана: свои значения не трогаем
     val on = state.autoScreens
-    Box(Modifier.alpha(if (on) 1f else 0.38f)) {
+    val dim by animateFloatAsState(if (on) 1f else 0.38f, label = "screens")
+    Box(Modifier.alpha(dim)) {
         Column {
             Segmented(
                 listOf(Screens.INNER to stringResource(R.string.screen_inner), Screens.OUTER to stringResource(R.string.screen_outer)),
                 selected,
             ) { selected = it }
             Spacer(Modifier.height(12.dp))
-            OneCard {
+            // Высота вкладок разная (своя яркость есть не у каждой): меняется плавно
+            OneCard(Modifier.animateContentSize()) {
                 DpiControls(selected, state, actions)
                 RowDivider()
                 FontControls(selected, state, actions)
@@ -740,7 +776,7 @@ private fun BrightnessControls(screen: String, state: UiState, actions: Actions)
     SwitchRow(stringResource(R.string.own_brightness), saved > 0) { on ->
         actions.setBrightness(screen, if (on) level.roundToInt() else 0)
     }
-    if (saved > 0) {
+    AnimatedVisibility(saved > 0, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         OneSlider(
             value = level,
             range = 1f..255f,
@@ -954,7 +990,7 @@ private fun AppPicker(
     }
 
     SectionTitle(stringResource(R.string.apps_system))
-    OneCard {
+    OneCard(Modifier.animateContentSize()) {
         // При поиске совпадения среди системных видны сразу
         val open = showSystem || search.isNotEmpty()
         val on = system.count { isOn(it.packageName) }
