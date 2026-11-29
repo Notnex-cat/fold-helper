@@ -591,39 +591,36 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
         text = (position + delta).coerceIn(range).toString()
     }
 
-    InfoRow(stringResource(R.string.dpi), if (values.savedDpi > 0) stringResource(R.string.dpi_set, values.savedDpi) else stringResource(R.string.dpi_unchanged))
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { input -> text = input.filter(Char::isDigit).take(3) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                textStyle = LocalTextStyle.current.merge(
-                    TextStyle(
-                        color = colors.text, fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    ),
+    InfoRow(
+        stringResource(R.string.dpi),
+        if (values.savedDpi > 0) stringResource(R.string.dpi_set, values.savedDpi) else stringResource(R.string.dpi_unchanged),
+    ) {
+        BasicTextField(
+            value = text,
+            onValueChange = { input -> text = input.filter(Char::isDigit).take(3) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            textStyle = LocalTextStyle.current.merge(
+                TextStyle(
+                    color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
                 ),
-                cursorBrush = SolidColor(colors.control),
-                modifier = Modifier.width(112.dp).clip(RoundedCornerShape(18.dp))
-                    .background(colors.field).padding(vertical = 6.dp),
-            )
-            Spacer(Modifier.width(14.dp))
-            Text(
-                if (shown != null) stringResource(R.string.dpi_approx, shortSide * 160 / shown) else stringResource(R.string.dpi_range, range.first, range.last),
-                color = colors.secondary,
-                fontSize = 15.sp,
-                modifier = Modifier.width(96.dp),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
+            ),
+            cursorBrush = SolidColor(colors.control),
+            modifier = Modifier.width(72.dp).clip(RoundedCornerShape(14.dp))
+                .background(colors.field).padding(vertical = 4.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            if (shown != null) stringResource(R.string.dpi_approx, shortSide * 160 / shown) else stringResource(R.string.dpi_range, range.first, range.last),
+            color = colors.secondary,
+            fontSize = 14.sp,
+            modifier = Modifier.width(84.dp),
+        )
+    }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundButton("−", stringResource(R.string.dpi_decrease)) { step(-1) }
+            RoundButton("−", stringResource(R.string.dpi_decrease), size = 36.dp) { step(-1) }
             OneSlider(
                 value = position.toFloat(),
                 range = range.first.toFloat()..range.last.toFloat(),
@@ -631,14 +628,14 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
                     position = it.roundToInt()
                     text = position.toString()
                 },
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             )
-            RoundButton("+", stringResource(R.string.dpi_increase)) { step(1) }
+            RoundButton("+", stringResource(R.string.dpi_increase), size = 36.dp) { step(1) }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(stringResource(R.string.reset), Modifier.weight(1f)) { actions.resetDpi(screen) }
-            PillButton(stringResource(R.string.apply), Modifier.weight(1f), filled = true) {
+            PillButton(stringResource(R.string.reset), Modifier.weight(1f), minHeight = 38.dp) { actions.resetDpi(screen) }
+            PillButton(stringResource(R.string.apply), Modifier.weight(1f), filled = true, minHeight = 38.dp) {
                 actions.applyDpi(screen, text, range)
             }
         }
@@ -649,7 +646,7 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
 private fun RotationControls(screen: String, state: UiState, actions: Actions) {
     val rotation = state.screens.getValue(screen).rotation
     InfoRow(stringResource(R.string.auto_rotate))
-    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).pullUp(8.dp)) {
         Segmented(
             listOf(
                 "-1" to stringResource(R.string.rotate_keep),
@@ -657,6 +654,7 @@ private fun RotationControls(screen: String, state: UiState, actions: Actions) {
                 "0" to stringResource(R.string.rotate_off),
             ),
             rotation.toString(),
+            height = 34.dp,
         ) { actions.setRotation(screen, it.toInt()) }
     }
 }
@@ -670,16 +668,13 @@ private fun FontControls(screen: String, state: UiState, actions: Actions) {
     val savedIndex = if (saved <= 0f) 0 else options.indices.drop(1).minBy { abs(options[it] - saved) }
     var index by remember(screen, savedIndex) { mutableIntStateOf(savedIndex) }
     val scale = options[index]
-    InfoRow(
+    ValueSlider(
         stringResource(R.string.font_size),
         if (scale == 0f) stringResource(R.string.dpi_unchanged) else stringResource(R.string.font_percent, (scale * 100).roundToInt()),
-    )
-    OneSlider(
-        value = index.toFloat(),
-        range = 0f..(options.size - 1).toFloat(),
+        index.toFloat(),
+        0f..(options.size - 1).toFloat(),
         onChange = { index = it.roundToInt() },
         onFinished = { actions.setFontScale(screen, options[index]) },
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
     )
 }
 
@@ -705,16 +700,34 @@ private fun RefreshSlider(screen: String, max: Boolean, saved: Int, rates: List<
     // Сохранённое значение может измениться само: минимум выше максимума подтягивает максимум
     var index by remember(screen, savedIndex, rates) { mutableIntStateOf(savedIndex) }
     val hz = options[index]
-    InfoRow(
+    ValueSlider(
         stringResource(if (max) R.string.refresh_max else R.string.refresh_min),
         if (hz == 0) stringResource(R.string.refresh_auto) else stringResource(R.string.refresh_hz, hz),
-    )
-    OneSlider(
-        value = index.toFloat(),
-        range = 0f..(options.size - 1).toFloat(),
+        index.toFloat(),
+        0f..(options.size - 1).toFloat(),
         onChange = { index = it.roundToInt() },
         onFinished = { actions.setRefreshRate(screen, max, options[index]) },
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+    )
+}
+
+/** Компактные «подпись, значение и ползунок» в плотности блока анимаций; значение применяется по отпусканию. */
+@Composable
+private fun ValueSlider(
+    title: String,
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+) {
+    InfoRow(title, label)
+    // У ползунка высота под палец больше видимой дорожки: подтягиваем его к подписи
+    OneSlider(
+        value = value,
+        range = range,
+        onChange = onChange,
+        onFinished = onFinished,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).pullUp(10.dp),
     )
 }
 
@@ -733,7 +746,7 @@ private fun BrightnessControls(screen: String, state: UiState, actions: Actions)
             range = 1f..255f,
             onChange = { level = it },
             onFinished = { actions.setBrightness(screen, level.roundToInt()) },
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).pullUp(10.dp),
         )
     }
 }

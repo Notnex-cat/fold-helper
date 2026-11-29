@@ -46,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -248,10 +249,16 @@ fun OneSlider(
 }
 
 @Composable
-fun PillButton(text: String, modifier: Modifier = Modifier, filled: Boolean = false, onClick: () -> Unit) {
+fun PillButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    filled: Boolean = false,
+    minHeight: Dp = 44.dp,
+    onClick: () -> Unit,
+) {
     val colors = LocalOneColors.current
     Box(
-        modifier.heightIn(min = 44.dp).clip(CircleShape)
+        modifier.heightIn(min = minHeight).clip(CircleShape)
             .background(if (filled) colors.control else colors.field)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp),
@@ -268,19 +275,24 @@ fun PillButton(text: String, modifier: Modifier = Modifier, filled: Boolean = fa
 }
 
 @Composable
-fun RoundButton(symbol: String, description: String, onClick: () -> Unit) {
+fun RoundButton(symbol: String, description: String, size: Dp = 44.dp, onClick: () -> Unit) {
     val colors = LocalOneColors.current
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(colors.field)
+        Modifier.size(size).clip(CircleShape).background(colors.field)
             .clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, color = colors.text, fontSize = 22.sp)
+        Text(symbol, color = colors.text, fontSize = (size.value / 2).sp)
     }
 }
 
 @Composable
-fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+fun Segmented(
+    options: List<Pair<String, String>>,
+    selected: String,
+    height: Dp = 40.dp,
+    onSelect: (String) -> Unit,
+) {
     val colors = LocalOneColors.current
     Row(
         Modifier.fillMaxWidth().clip(CircleShape).background(colors.card).padding(4.dp),
@@ -289,7 +301,7 @@ fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (
         options.forEach { (key, label) ->
             val active = key == selected
             Box(
-                Modifier.weight(1f).height(40.dp).clip(CircleShape)
+                Modifier.weight(1f).height(height).clip(CircleShape)
                     .background(if (active) colors.field else Color.Transparent)
                     .selectable(selected = active, role = Role.Tab) { onSelect(key) },
                 contentAlignment = Alignment.Center,
