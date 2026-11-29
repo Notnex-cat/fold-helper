@@ -11,7 +11,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Display
 
-/** Свои DPI и яркость для внешнего и внутреннего экрана. */
+/** Свои DPI, яркость, автоповорот и частота 120 Гц для внешнего и внутреннего экрана. */
 object Screens {
     const val OUTER = "outer"
     const val INNER = "inner"
@@ -29,6 +29,11 @@ object Screens {
         }
     }
     fun brightnessKey(screen: String) = "brightness_$screen"
+    /** Автоповорот экрана: 1 — включён, 0 — выключен, ключа нет — не менять. */
+    fun rotationKey(screen: String) = "rotation_$screen"
+    fun refreshKey(screen: String) = "refresh120_$screen"
+
+    private const val MIN_REFRESH_RATE = "min_refresh_rate"
 
     fun isOn(context: Context): Boolean = prefs(context).getBoolean(Key.SCREENS, false)
 
@@ -45,6 +50,7 @@ object Screens {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (!isOn(context)) {
             scheduler.cancel(JOB_SCREEN)
+            releaseRefresh(context)
             return
         }
         apply(context, force = false)
@@ -60,7 +66,10 @@ object Screens {
         val previous = prefs.getString(Key.LAST_SCREEN, null)
         if (!force && previous == screen) return
         // Яркость у телефона одна на оба экрана: пока не применили свою, это ещё яркость прежнего экрана
-        if (!force && previous != null) captureBrightness(context, previous)
+        if (!force && previous != null) {
+            captureBrightness(context, previous)
+            captureRotation(context, previous)
+        }
         prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
         remember(context, screen)
 
@@ -70,13 +79,54 @@ object Screens {
         if (brightness > 0 && Settings.System.canWrite(context)) {
             Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
         }
+        if (prefs.contains(rotationKey(screen)) && Settings.System.canWrite(context)) {
+            Settings.System.putInt(
+                context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, prefs.getInt(rotationKey(screen), 0),
+            )
+        }
+        applyRefresh(context, screen)
         Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
+    }
+
+    /** «Всегда 120 Гц»: ставим 120 только пока включено у этого экрана и снимаем только то, что поставили сами. */
+    private fun applyRefresh(context: Context, screen: String) {
+        val prefs = prefs(context)
+        if (prefs.getBoolean(refreshKey(screen), false)) {
+            if (SystemSettings.putString(context, MIN_REFRESH_RATE, "120.0")) {
+                prefs.edit().putBoolean(Key.REFRESH_FORCED, true).apply()
+            }
+        } else {
+            releaseRefresh(context)
+        }
+    }
+
+    /** Возвращает «0», если 120 Гц поставило приложение; чужое значение (например, из adb) не трогает. */
+    private fun releaseRefresh(context: Context) {
+        val prefs = prefs(context)
+        if (!prefs.getBoolean(Key.REFRESH_FORCED, false)) return
+        if (SystemSettings.putString(context, MIN_REFRESH_RATE, "0")) {
+            prefs.edit().remove(Key.REFRESH_FORCED).apply()
+        }
     }
 
     /** При открытии приложения: яркость, выставленная из шторки, становится яркостью этого экрана. */
     fun captureCurrent(context: Context) {
         val screen = current(context)
-        if (prefs(context).getString(Key.LAST_SCREEN, null) == screen) captureBrightness(context, screen)
+        if (prefs(context).getString(Key.LAST_SCREEN, null) == screen) {
+            captureBrightness(context, screen)
+            captureRotation(context, screen)
+        }
+    }
+
+    /** Запоминает автоповорот, переключённый из шторки, если для экрана выбрано «Вкл» или «Выкл». */
+    private fun captureRotation(context: Context, screen: String) {
+        val prefs = prefs(context)
+        if (!isOn(context) || !prefs.contains(rotationKey(screen))) return
+        val rotation = Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0)
+            .coerceIn(0, 1)
+        if (prefs.getInt(rotationKey(screen), -1) == rotation) return
+        prefs.edit().putInt(rotationKey(screen), rotation).apply()
+        Log.i(TAG, "screen $screen: auto-rotate taken from system = $rotation")
     }
 
     /** Запоминает текущую яркость для экрана, если у него включена «Своя яркость» и автояркость выключена. */

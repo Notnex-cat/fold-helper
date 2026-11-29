@@ -98,12 +98,12 @@
     <string name="screen_now_outer">Сейчас внешний</string>
     <string name="screen_size">%1$d × %2$d%3$s</string>
     <string name="screen_density">" · %1$d DPI · %2$d dp"</string>
-    <string name="screens_own">Свои DPI и яркость для каждого экрана</string>
+    <string name="screens_own">Свои настройки для каждого экрана</string>
     <string name="screens_own_note">Переключаются сами при складывании</string>
     <string name="screen_inner">Внутренний</string>
     <string name="screen_outer">Внешний</string>
     <string name="screens_brightness_note">Яркость действует только при выключенной автояркости.</string>
-    <string name="screens_system_note">Сейчас DPI и яркость общие для обоих экранов, как в настройках системы.</string>
+    <string name="screens_system_note">Сейчас настройки общие для обоих экранов, как в системе.</string>
     <string name="dpi" translatable="false">DPI</string>
     <string name="dpi_set">Задано: %1$d</string>
     <string name="dpi_unchanged">Не меняется</string>
@@ -114,6 +114,12 @@
     <string name="reset">Сбросить</string>
     <string name="apply">Применить</string>
     <string name="own_brightness">Своя яркость</string>
+    <string name="auto_rotate">Автоповорот</string>
+    <string name="rotate_keep">Не менять</string>
+    <string name="rotate_on">Вкл</string>
+    <string name="rotate_off">Выкл</string>
+    <string name="always_max_refresh">Всегда 120 Гц</string>
+    <string name="always_max_refresh_note">Экран не снижает частоту даже на неподвижной картинке, расход батареи выше</string>
 
     <!-- Ссылки -->
     <string name="links_auto">Включать новым приложениям</string>
@@ -225,7 +231,7 @@
     <string name="dpi_out_of_range">Допустимо от %1$d до %2$d</string>
     <string name="dpi_failed">Не удалось изменить DPI</string>
     <string name="dpi_later">Применится при переходе на этот экран</string>
-    <string name="dpi_saved_off">Сохранено. Включите «Свои DPI и яркость для каждого экрана»</string>
+    <string name="dpi_saved_off">Сохранено. Включите «Свои настройки для каждого экрана»</string>
     <string name="dpi_reset_failed">Не удалось сбросить DPI</string>
     <string name="dpi_reset_other">DPI этого экрана приложение больше не меняет</string>
     <string name="links_nothing_new">Новых и обновлённых приложений нет</string>

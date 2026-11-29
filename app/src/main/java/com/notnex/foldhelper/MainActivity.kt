@@ -255,6 +255,8 @@ class MainActivity : ComponentActivity(), Actions {
                     brightness = prefs.getInt(Screens.brightnessKey(it), 0),
                     // Пока экран ни разу не видели, ориентиром служит середина шкалы, а не ноль
                     seenBrightness = prefs.getInt(Screens.seenBrightnessKey(it), 128),
+                    rotation = prefs.getInt(Screens.rotationKey(it), -1),
+                    alwaysMaxRefresh = prefs.getBoolean(Screens.refreshKey(it), false),
                 )
             },
             shizukuRunning = running,
@@ -363,6 +365,21 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setBrightness(screen: String, value: Int) {
         prefs(this).edit().putInt(Screens.brightnessKey(screen), value).apply()
+        if (screen == Screens.current(this)) Screens.apply(this, force = true)
+        reload()
+    }
+
+    // Как у яркости: пишем выбор и сразу применяем, не захватывая значение из системы, чтобы оно не перетёрло выбор
+    override fun setRotation(screen: String, value: Int) {
+        val edit = prefs(this).edit()
+        if (value < 0) edit.remove(Screens.rotationKey(screen)) else edit.putInt(Screens.rotationKey(screen), value)
+        edit.apply()
+        if (screen == Screens.current(this)) Screens.apply(this, force = true)
+        reload()
+    }
+
+    override fun setAlwaysMaxRefresh(screen: String, on: Boolean) {
+        prefs(this).edit().putBoolean(Screens.refreshKey(screen), on).apply()
         if (screen == Screens.current(this)) Screens.apply(this, force = true)
         reload()
     }

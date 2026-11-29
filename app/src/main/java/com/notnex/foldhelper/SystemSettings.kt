@@ -20,4 +20,13 @@ object SystemSettings {
         Log.e(TAG, "no access to $key", e)
         false
     }
+
+    /** false — запись не удалась, как у [putInt]. */
+    fun putString(context: Context, key: String, value: String): Boolean = try {
+        Settings.System.putString(context.contentResolver, key, value) &&
+            Settings.System.getString(context.contentResolver, key) == value
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "no access to $key", e)
+        false
+    }
 }

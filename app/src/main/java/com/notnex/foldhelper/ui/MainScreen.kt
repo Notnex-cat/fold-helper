@@ -120,8 +120,18 @@ data class UiState(
     val netWaitingReboot: Set<String>,
 )
 
-/** 0 в [savedDpi] и [brightness] означает «не менять»; seen — последние значения на самом экране. */
-data class ScreenState(val savedDpi: Int, val seenDpi: Int, val brightness: Int, val seenBrightness: Int)
+/**
+ * 0 в [savedDpi] и [brightness] означает «не менять»; seen — последние значения на самом экране.
+ * [rotation]: -1 — не менять, 0 — выключен, 1 — включён.
+ */
+data class ScreenState(
+    val savedDpi: Int,
+    val seenDpi: Int,
+    val brightness: Int,
+    val seenBrightness: Int,
+    val rotation: Int,
+    val alwaysMaxRefresh: Boolean,
+)
 
 interface Actions {
     fun setBlockLeft(on: Boolean)
@@ -137,6 +147,8 @@ interface Actions {
     fun applyDpi(screen: String, text: String, range: IntRange)
     fun resetDpi(screen: String)
     fun setBrightness(screen: String, value: Int)
+    fun setRotation(screen: String, value: Int)
+    fun setAlwaysMaxRefresh(screen: String, on: Boolean)
     fun requestShizuku()
     fun openShizuku()
     fun setAutoLinks(on: Boolean)
@@ -528,6 +540,14 @@ private fun ScreensSection(state: UiState, actions: Actions) {
                 DpiControls(selected, state, actions)
                 RowDivider()
                 BrightnessControls(selected, state, actions)
+                RowDivider()
+                RotationControls(selected, state, actions)
+                RowDivider()
+                SwitchRow(
+                    stringResource(R.string.always_max_refresh),
+                    state.screens.getValue(selected).alwaysMaxRefresh,
+                    stringResource(R.string.always_max_refresh_note),
+                ) { actions.setAlwaysMaxRefresh(selected, it) }
             }
         }
         if (!on) {
@@ -618,6 +638,22 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
                 actions.applyDpi(screen, text, range)
             }
         }
+    }
+}
+
+@Composable
+private fun RotationControls(screen: String, state: UiState, actions: Actions) {
+    val rotation = state.screens.getValue(screen).rotation
+    InfoRow(stringResource(R.string.auto_rotate))
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+        Segmented(
+            listOf(
+                "-1" to stringResource(R.string.rotate_keep),
+                "1" to stringResource(R.string.rotate_on),
+                "0" to stringResource(R.string.rotate_off),
+            ),
+            rotation.toString(),
+        ) { actions.setRotation(screen, it.toInt()) }
     }
 }
 
