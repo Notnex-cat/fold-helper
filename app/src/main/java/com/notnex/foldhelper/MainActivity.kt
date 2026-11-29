@@ -255,6 +255,7 @@ class MainActivity : ComponentActivity(), Actions {
                     brightness = prefs.getInt(Screens.brightnessKey(it), 0),
                     // Пока экран ни разу не видели, ориентиром служит середина шкалы, а не ноль
                     seenBrightness = prefs.getInt(Screens.seenBrightnessKey(it), 128),
+                    fontScale = prefs.getFloat(Screens.fontKey(it), 0f),
                     rotation = prefs.getInt(Screens.rotationKey(it), -1),
                     minRefresh = prefs.getInt(Screens.minRefreshKey(it), 0),
                     maxRefresh = prefs.getInt(Screens.maxRefreshKey(it), 0),
@@ -366,6 +367,26 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setBrightness(screen: String, value: Int) {
         prefs(this).edit().putInt(Screens.brightnessKey(screen), value).apply()
+        if (screen == Screens.current(this)) Screens.apply(this, force = true)
+        reload()
+    }
+
+    /**
+     * 0 — «Не менять»: снимает значение у обоих экранов, чтобы не оставлять полузаданное состояние.
+     * Иначе второму экрану, у которого значения нет, сначала запоминается текущий системный масштаб,
+     * чтобы шрифт этого экрана не переехал на другой.
+     */
+    override fun setFontScale(screen: String, value: Float) {
+        val prefs = prefs(this)
+        val edit = prefs.edit()
+        if (value <= 0f) {
+            edit.remove(Screens.fontKey(Screens.INNER)).remove(Screens.fontKey(Screens.OUTER))
+        } else {
+            val other = if (screen == Screens.INNER) Screens.OUTER else Screens.INNER
+            if (!prefs.contains(Screens.fontKey(other))) edit.putFloat(Screens.fontKey(other), Screens.systemFontScale(this))
+            edit.putFloat(Screens.fontKey(screen), value)
+        }
+        edit.apply()
         if (screen == Screens.current(this)) Screens.apply(this, force = true)
         reload()
     }

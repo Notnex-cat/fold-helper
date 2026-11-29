@@ -114,6 +114,8 @@
     <string name="reset">Сбросить</string>
     <string name="apply">Применить</string>
     <string name="own_brightness">Своя яркость</string>
+    <string name="font_size">Размер шрифта</string>
+    <string name="font_percent">%1$d %%</string>
     <string name="auto_rotate">Автоповорот</string>
     <string name="rotate_keep">Не менять</string>
     <string name="rotate_on">Вкл</string>

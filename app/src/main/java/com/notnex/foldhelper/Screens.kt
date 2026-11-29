@@ -10,9 +10,10 @@ import android.hardware.display.DisplayManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Свои DPI, яркость, автоповорот и пределы частоты обновления для внешнего и внутреннего экрана. */
+/** Свои DPI, размер шрифта, яркость, автоповорот и пределы частоты обновления для внешнего и внутреннего экрана. */
 object Screens {
     const val OUTER = "outer"
     const val INNER = "inner"
@@ -30,6 +31,16 @@ object Screens {
         }
     }
     fun brightnessKey(screen: String) = "brightness_$screen"
+    /** Масштаб шрифта экрана (float); ключа нет — «Не менять». */
+    fun fontKey(screen: String) = "font_$screen"
+
+    /** Масштабы на ползунке; на позиции 0 стоит «Не менять». */
+    val FONT_SCALES = listOf(0.8f, 0.9f, 1.0f, 1.1f, 1.3f, 1.5f, 1.7f, 2.0f)
+
+    /** Системный масштаб шрифта: он один на оба экрана. */
+    fun systemFontScale(context: Context): Float =
+        Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1f)
+
     /** Автоповорот экрана: 1 — включён, 0 — выключен, ключа нет — не менять. */
     fun rotationKey(screen: String) = "rotation_$screen"
     /** Минимальная частота экрана в Гц; 0 или нет ключа — «Авто», системное значение не трогаем. */
@@ -55,6 +66,7 @@ object Screens {
         return rates.lastOrNull { it <= hz } ?: rates.first()
     }
 
+    private const val FONT_EPSILON = 0.001f
     private const val MIN_REFRESH_RATE = "min_refresh_rate"
     private const val PEAK_REFRESH_RATE = "peak_refresh_rate"
 
@@ -92,6 +104,7 @@ object Screens {
         if (!force && previous != null) {
             captureBrightness(context, previous)
             captureRotation(context, previous)
+            captureFont(context, previous)
         }
         prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
         remember(context, screen)
@@ -101,6 +114,13 @@ object Screens {
         val brightness = prefs.getInt(brightnessKey(screen), 0)
         if (brightness > 0 && Settings.System.canWrite(context)) {
             Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
+        }
+        // Повторная запись того же масштаба перерисовала бы все приложения, поэтому сначала сравниваем
+        if (prefs.contains(fontKey(screen)) && Settings.System.canWrite(context)) {
+            val font = prefs.getFloat(fontKey(screen), 1f)
+            if (abs(systemFontScale(context) - font) > FONT_EPSILON) {
+                Settings.System.putFloat(context.contentResolver, Settings.System.FONT_SCALE, font)
+            }
         }
         if (prefs.contains(rotationKey(screen)) && Settings.System.canWrite(context)) {
             Settings.System.putInt(
@@ -151,7 +171,18 @@ object Screens {
         if (prefs(context).getString(Key.LAST_SCREEN, null) == screen) {
             captureBrightness(context, screen)
             captureRotation(context, screen)
+            captureFont(context, screen)
         }
+    }
+
+    /** Запоминает масштаб шрифта, изменённый в настройках телефона, если для экрана он задан. */
+    private fun captureFont(context: Context, screen: String) {
+        val prefs = prefs(context)
+        if (!isOn(context) || !prefs.contains(fontKey(screen))) return
+        val font = systemFontScale(context)
+        if (abs(prefs.getFloat(fontKey(screen), 1f) - font) <= FONT_EPSILON) return
+        prefs.edit().putFloat(fontKey(screen), font).apply()
+        Log.i(TAG, "screen $screen: font scale taken from system = $font")
     }
 
     /** Запоминает автоповорот, переключённый из шторки, если для экрана выбрано «Вкл» или «Выкл». */

@@ -81,6 +81,7 @@ import com.notnex.foldhelper.AppList
 import com.notnex.foldhelper.AppEntry
 import com.notnex.foldhelper.NetBlock
 import com.notnex.foldhelper.Screens
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,6 +130,8 @@ data class ScreenState(
     val seenDpi: Int,
     val brightness: Int,
     val seenBrightness: Int,
+    /** Масштаб шрифта; 0 — «Не менять». */
+    val fontScale: Float,
     val rotation: Int,
     /** Пределы частоты в Гц, 0 — «Авто». */
     val minRefresh: Int,
@@ -149,6 +152,7 @@ interface Actions {
     fun applyDpi(screen: String, text: String, range: IntRange)
     fun resetDpi(screen: String)
     fun setBrightness(screen: String, value: Int)
+    fun setFontScale(screen: String, value: Float)
     fun setRotation(screen: String, value: Int)
     fun setRefreshRate(screen: String, max: Boolean, hz: Int)
     fun requestShizuku()
@@ -541,6 +545,8 @@ private fun ScreensSection(state: UiState, actions: Actions) {
             OneCard {
                 DpiControls(selected, state, actions)
                 RowDivider()
+                FontControls(selected, state, actions)
+                RowDivider()
                 BrightnessControls(selected, state, actions)
                 RowDivider()
                 RotationControls(selected, state, actions)
@@ -653,6 +659,28 @@ private fun RotationControls(screen: String, state: UiState, actions: Actions) {
             rotation.toString(),
         ) { actions.setRotation(screen, it.toInt()) }
     }
+}
+
+/** Ползунок по позициям: 0 — «Не менять», дальше [Screens.FONT_SCALES]; значение применяется по отпусканию. */
+@Composable
+private fun FontControls(screen: String, state: UiState, actions: Actions) {
+    val options = listOf(0f) + Screens.FONT_SCALES
+    val saved = state.screens.getValue(screen).fontScale
+    // Масштаб, заданный в настройках телефона и не совпадающий со списком, показываем ближайшей позицией
+    val savedIndex = if (saved <= 0f) 0 else options.indices.drop(1).minBy { abs(options[it] - saved) }
+    var index by remember(screen, savedIndex) { mutableIntStateOf(savedIndex) }
+    val scale = options[index]
+    InfoRow(
+        stringResource(R.string.font_size),
+        if (scale == 0f) stringResource(R.string.dpi_unchanged) else stringResource(R.string.font_percent, (scale * 100).roundToInt()),
+    )
+    OneSlider(
+        value = index.toFloat(),
+        range = 0f..(options.size - 1).toFloat(),
+        onChange = { index = it.roundToInt() },
+        onFinished = { actions.setFontScale(screen, options[index]) },
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+    )
 }
 
 @Composable
