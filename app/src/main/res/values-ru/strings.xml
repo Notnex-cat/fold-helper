@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Русский перевод; набор имён тот же, что в values/strings.xml -->
+<resources>
+
+    <!-- Разделы главного экрана -->
+    <string name="section_gestures">Жесты</string>
+    <string name="section_display">Дисплей</string>
+    <string name="section_status_bar">Строка состояния</string>
+    <string name="section_links">Ссылки в приложениях</string>
+    <string name="section_network">Интернет приложениям</string>
+    <string name="section_apps">Отключение приложений</string>
+    <string name="section_battery">Аккумулятор</string>
+
+    <!-- Подписи разделов на главном экране -->
+    <string name="summary_left_off">Жест слева выключен</string>
+    <string name="summary_left_on">Жест слева работает</string>
+    <string name="summary_hint_shown">полоска видна</string>
+    <string name="summary_hint_hidden">полоска скрыта</string>
+    <string name="summary_display">Анимации %1$s · DPI %2$d</string>
+    <string name="summary_net_speed_shown">Скорость сети показана</string>
+    <string name="summary_net_speed_hidden">Скорость сети скрыта</string>
+    <string name="summary_icons_hidden">скрыто значков: %1$d</string>
+    <string name="summary_icons_all">все значки видны</string>
+    <string name="summary_links_auto">Включаются новым приложениям</string>
+    <string name="summary_net_none">Всем разрешён</string>
+    <string name="summary_net_blocked">Закрыт приложениям: %1$d</string>
+    <string name="summary_net_blocked_no_shizuku">Закрыт %1$d · Shizuku не запущен</string>
+    <string name="summary_apps_system_only">Только системные</string>
+    <string name="summary_apps_none">Ничего не отключено</string>
+    <string name="summary_apps_disabled">Отключено: %1$d</string>
+    <string name="summary_battery_pass_through">Питание мимо аккумулятора</string>
+    <string name="summary_battery">Ёмкость и циклы</string>
+
+    <!-- Общее -->
+    <string name="back">Назад</string>
+    <string name="menu">Меню</string>
+    <string name="menu_export">Экспорт настроек</string>
+    <string name="menu_import">Импорт настроек</string>
+    <string name="scale_off">выкл</string>
+    <string name="scale_value">%1$s×</string>
+    <string name="open">Открыть</string>
+    <string name="allow">Разрешить</string>
+    <string name="add_tile">Добавить плитку в шторку</string>
+    <string name="loading">Загрузка…</string>
+    <string name="nothing_found">Ничего не найдено</string>
+
+    <!-- Shizuku -->
+    <string name="shizuku_not_running">Shizuku не запущен</string>
+    <string name="shizuku_ready">Shizuku готов</string>
+    <string name="shizuku_state_not_running">Не запущен</string>
+    <string name="shizuku_state_no_permission">Нет разрешения</string>
+    <string name="shizuku_state_ready">Готов</string>
+
+    <!-- Восстановление из файла настроек -->
+    <plurals name="apps_count">
+        <item quantity="one">%1$d приложение</item>
+        <item quantity="few">%1$d приложения</item>
+        <item quantity="many">%1$d приложений</item>
+        <item quantity="other">%1$d приложения</item>
+    </plurals>
+    <string name="restore_title">Восстановление настроек</string>
+    <string name="restore_running">Восстанавливаю: %1$s…</string>
+    <string name="restore_install_shizuku">Чтобы отключить приложения и закрыть интернет (%1$s), нужен Shizuku</string>
+    <string name="restore_start_shizuku">Запустите Shizuku, и я верну остальное: %1$s</string>
+    <string name="restore_allow_shizuku">Разрешите доступ к Shizuku, и я верну остальное: %1$s</string>
+    <string name="restore_waiting_install">Ждут установки: %1$s. Верну, когда поставите их и откроете Fold Helper</string>
+    <string name="restore_install">Установить</string>
+    <string name="restore_forget">Забыть</string>
+
+    <!-- Недостающие разрешения -->
+    <string name="permissions_missing">Не хватает разрешений</string>
+    <string name="permissions_run_from_pc">Выполните с компьютера</string>
+
+    <!-- Жесты -->
+    <string name="gesture_left_off">Отключить жест «назад» слева</string>
+    <string name="gesture_hint_off">Отключить полоску внизу</string>
+    <string name="gesture_hint_off_note">Подсказка по жестам</string>
+
+    <!-- Строка состояния -->
+    <string name="net_speed">Скорость сети</string>
+    <string name="net_speed_note">Как в QuickStar из Good Lock</string>
+    <string name="battery_background_off">Отключить фон батареи</string>
+    <string name="battery_background_off_note">Вместо пилюли — просто процент заряда</string>
+    <string name="hide_icons">Скрыть значки</string>
+    <string name="hide_icons_note">Включённый переключатель прячет значок, даже когда тот должен появиться.</string>
+
+    <!-- Дисплей -->
+    <string name="animations">Анимации</string>
+    <string name="animations_note">Меньше — быстрее, 0 — без анимаций. Без них некоторые приложения теряют индикаторы загрузки.</string>
+    <string name="screens">Экраны</string>
+    <string name="screen_now_inner">Сейчас внутренний</string>
+    <string name="screen_now_outer">Сейчас внешний</string>
+    <string name="screen_size">%1$d × %2$d%3$s</string>
+    <string name="screen_density">" · %1$d DPI · %2$d dp"</string>
+    <string name="screens_own">Свои настройки для каждого экрана</string>
+    <string name="screens_own_note">Переключаются сами при складывании</string>
+    <string name="screen_inner">Внутренний</string>
+    <string name="screen_outer">Внешний</string>
+    <string name="screens_brightness_note">Яркость действует только при выключенной автояркости.</string>
+    <string name="screens_system_note">Сейчас настройки общие для обоих экранов, как в системе.</string>
+    <string name="dpi_set">Задано: %1$d</string>
+    <string name="dpi_unchanged">Не меняется</string>
+    <string name="dpi_approx">≈ %1$d dp</string>
+    <string name="dpi_range">%1$d–%2$d</string>
+    <string name="dpi_decrease">Уменьшить DPI</string>
+    <string name="dpi_increase">Увеличить DPI</string>
+    <string name="reset">Сбросить</string>
+    <string name="apply">Применить</string>
+    <string name="own_brightness">Своя яркость</string>
+    <string name="font_size">Размер шрифта</string>
+    <string name="font_percent">%1$d %%</string>
+    <string name="auto_rotate">Автоповорот</string>
+    <string name="rotate_keep">Не менять</string>
+    <string name="rotate_on">Вкл</string>
+    <string name="rotate_off">Выкл</string>
+    <string name="refresh_min">Минимум</string>
+    <string name="refresh_max">Максимум</string>
+    <string name="refresh_auto">Авто</string>
+    <string name="refresh_hz">%1$d Гц</string>
+    <string name="refresh_note">Чем выше минимум, тем больше расход батареи. Если в настройках экрана выбрана стандартная частота, выше 60 Гц не поднимется</string>
+
+    <!-- Ссылки -->
+    <string name="links_auto">Включать новым приложениям</string>
+    <string name="links_auto_note">И обновлённым, проверка раз в час</string>
+    <string name="links_all">Включить всем установленным</string>
+
+    <!-- Интернет приложениям -->
+    <string name="net_note">Закрытое приложение не выходит в интернет ни по Wi-Fi, ни по мобильной сети, ни через VPN. Запрет действует сразу и остаётся после перезагрузки, Shizuku нужен только для переключения. Приложению, закрытому до последней перезагрузки, интернет вернётся после следующей.</string>
+    <string name="net_on_word">закрыто</string>
+    <string name="net_system_note">Ядро системы, Shizuku и приложения, которые делят uid с другими, сюда не попадают: их запрет задел бы саму систему или соседей.</string>
+    <string name="net_after_reboot">Интернет вернётся после перезагрузки</string>
+
+    <!-- Отключение приложений -->
+    <string name="apps_note">Отключённое приложение не запускается и пропадает с рабочего стола, но остаётся в системе вместе с данными — включить его обратно можно здесь же.</string>
+    <string name="apps_on_word">отключено</string>
+    <string name="apps_system_note">Ядро Android, системный интерфейс, настройки, телефон, текущий лаунчер и клавиатура, shell и Shizuku сюда не попадают: без них телефон не загрузится или его будет не вернуть.</string>
+    <string name="filter">Фильтр</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_enabled">Включённые</string>
+    <string name="filter_disabled">Отключённые</string>
+    <string name="filter_value">%1$s ▾</string>
+    <string name="search_apps">Поиск приложений</string>
+    <string name="apps_mine">Мои приложения</string>
+    <string name="apps_system">Системные</string>
+    <string name="apps_show_system">Показать системные</string>
+    <string name="apps_on_count">%1$s: %2$d</string>
+
+    <!-- Аккумулятор -->
+    <string name="pass_through">Питание мимо аккумулятора</string>
+    <string name="pass_through_note">Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается</string>
+    <string name="pass_through_tile_note">Переключать прямое питание и зарядку через аккумулятор</string>
+    <string name="refresh">Обновить</string>
+    <string name="battery_asoc">Ёмкость (ASOC)</string>
+    <string name="battery_cycles">Циклов</string>
+    <string name="add_widget">Добавить виджет</string>
+    <string name="battery_data">Данные: %1$s</string>
+    <string name="battery_data_no_shizuku">Данные: %1$s. Для числа циклов нужен Shizuku</string>
+
+    <!-- Плитки, виджет -->
+    <string name="tile_left">Жест слева</string>
+    <string name="tile_left_off">Отключён</string>
+    <string name="tile_left_on">Работает</string>
+    <string name="tile_power">Прямое питание</string>
+    <string name="tile_power_on">Мимо аккумулятора</string>
+    <string name="tile_power_off">Через аккумулятор</string>
+    <string name="widget_battery">Аккумулятор</string>
+    <string name="widget_capacity">Ёмкость</string>
+    <string name="battery_not_read">ещё не читались</string>
+
+    <!-- Скорость анимаций -->
+    <string name="anim_window">Окна</string>
+    <string name="anim_window_note">Появление и закрытие окон, диалогов и всплывающих меню</string>
+    <string name="anim_transition">Переходы</string>
+    <string name="anim_transition_note">Переход между экранами и приложениями: открытие, закрытие, возврат назад</string>
+    <string name="anim_duration">Длительность анимаций</string>
+    <string name="anim_duration_note">Анимации внутри приложений: кнопки, списки, индикаторы загрузки</string>
+
+    <!-- Значки строки состояния -->
+    <string name="icon_alarm">Будильник</string>
+    <string name="icon_volume">Звук: вибрация и без звука</string>
+    <string name="icon_zen">Не беспокоить</string>
+    <string name="icon_wifi">Wi-Fi</string>
+    <string name="icon_mobile">Мобильная сеть</string>
+    <string name="icon_volte">VoLTE и вызовы по Wi-Fi</string>
+    <string name="icon_bluetooth">Bluetooth</string>
+    <string name="icon_bluetooth_connected">Bluetooth-устройство подключено</string>
+    <string name="icon_nfc">NFC</string>
+    <string name="icon_airplane">Режим полёта</string>
+    <string name="icon_hotspot">Точка доступа</string>
+    <string name="icon_bt_tethering">Bluetooth-модем</string>
+    <string name="icon_location">Геолокация</string>
+    <string name="icon_camera">Камера используется</string>
+    <string name="icon_microphone">Микрофон используется</string>
+    <string name="icon_mute">Микрофон выключен в звонке</string>
+    <string name="icon_speakerphone">Громкая связь</string>
+    <string name="icon_headset">Наушники</string>
+    <string name="icon_rotate">Поворот экрана</string>
+    <string name="icon_power_saver">Энергосбережение</string>
+    <string name="icon_data_saver">Экономия трафика</string>
+    <string name="icon_sensors_off">Датчики выключены</string>
+    <string name="icon_sync">Синхронизация</string>
+    <string name="icon_screen_record">Запись экрана</string>
+    <string name="icon_cast">Трансляция экрана</string>
+    <string name="icon_managed_profile">Рабочий профиль</string>
+    <string name="icon_satellite">Спутниковая связь</string>
+    <string name="icon_vpn">VPN</string>
+
+    <!-- Сообщения -->
+    <string name="clear">Очистить</string>
+    <string name="error">Ошибка: %1$s</string>
+    <string name="shizuku_no_permission">Нет разрешения Shizuku</string>
+    <string name="shizuku_no_answer">Служба Shizuku не ответила</string>
+    <string name="shizuku_not_installed">Shizuku не установлен</string>
+    <string name="restore_done_disabled">Отключено приложений: %1$d</string>
+    <string name="restore_done_blocked">закрыт интернет: %1$d</string>
+    <string name="restore_done_left">ждут установки: %1$d</string>
+    <string name="restore_failed">Не удалось восстановить: %1$s</string>
+    <string name="export_failed">Не удалось сохранить: %1$s</string>
+    <string name="export_done">Настройки сохранены</string>
+    <string name="import_failed">Не удалось прочитать файл: %1$s</string>
+    <string name="import_done">Настройки загружены</string>
+    <string name="import_not_settings">Это не файл настроек</string>
+    <string name="import_not_ours">Это не файл настроек Fold Helper</string>
+    <string name="import_newer">Файл от более новой версии приложения</string>
+    <string name="no_write_secure_settings">Нет разрешения WRITE_SECURE_SETTINGS</string>
+    <string name="battery_background_failed">Не удалось изменить фон батареи</string>
+    <string name="pass_through_failed">Не удалось изменить питание</string>
+    <string name="dpi_out_of_range">Допустимо от %1$d до %2$d</string>
+    <string name="dpi_failed">Не удалось изменить DPI</string>
+    <string name="dpi_later">Применится при переходе на этот экран</string>
+    <string name="dpi_saved_off">Сохранено. Включите «Свои настройки для каждого экрана»</string>
+    <string name="dpi_reset_failed">Не удалось сбросить DPI</string>
+    <string name="dpi_reset_other">DPI этого экрана приложение больше не меняет</string>
+    <string name="links_nothing_new">Новых и обновлённых приложений нет</string>
+    <string name="links_done">Обработано приложений: %1$d, с ошибкой: %2$d</string>
+    <string name="links_retry">%1$s, повторю позже</string>
+    <string name="app_critical">Это приложение отключать нельзя</string>
+    <string name="app_not_changed">Система не изменила приложение (код %1$d)</string>
+    <string name="app_not_installed">Приложение не установлено</string>
+    <string name="firewall_off">файрвол не включился</string>
+    <string name="firewall_rejected">файрвол не принял правило</string>
+    <string name="rule_not_saved">система не сохранила правило</string>
+</resources>

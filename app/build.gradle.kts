@@ -39,9 +39,11 @@ android {
         includeInApk = false
     }
 
-    // Приложение только на русском: переводы библиотек на другие языки не нужны
+    // Английский (по умолчанию) и русский: переводы библиотек на другие языки не нужны
     androidResources {
         localeFilters += listOf("ru")
+        // Выбор языка приложения в настройках системы
+        generateLocaleConfig = true
     }
 
     buildFeatures {
