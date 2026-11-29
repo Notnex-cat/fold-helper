@@ -2,6 +2,8 @@ package com.notnex.foldhelper
 
 import android.content.Context
 import android.provider.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -31,7 +33,7 @@ object Backup {
             key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED &&
             !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_") && !key.startsWith("restore_")
 
-    fun export(context: Context): String {
+    suspend fun export(context: Context): String = withContext(Dispatchers.IO) {
         val saved = JSONObject()
         for ((key, value) in prefs(context).all) {
             if (!portable(key) || value == null) continue
@@ -52,7 +54,7 @@ object Backup {
             .put("battery_background", BatteryBackground.isShown(context))
             .put("hidden_icons", Settings.Secure.getString(context.contentResolver, ICONS).orEmpty())
             .put("animations", JSONArray(Animations.read(context).map { (it * 100).roundToInt() / 100.0 }))
-        return JSONObject()
+        JSONObject()
             .put("app", APP)
             .put("format", FORMAT)
             .put("version", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
@@ -64,8 +66,10 @@ object Backup {
             .toString(2)
     }
 
-    /** Блокирует поток, на главном не вызывать. После успешного результата на главном потоке вызвать [applyNow]. */
-    fun import(context: Context, text: String): ImportResult {
+    /** После результата с applied = true на главном потоке вызвать [applyNow]. */
+    suspend fun import(context: Context, text: String): ImportResult = withContext(Dispatchers.IO) { importFile(context, text) }
+
+    private suspend fun importFile(context: Context, text: String): ImportResult {
         val root = try {
             JSONObject(text)
         } catch (e: Exception) {

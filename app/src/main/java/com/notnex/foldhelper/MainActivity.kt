@@ -26,13 +26,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.notnex.foldhelper.ui.Actions
 import com.notnex.foldhelper.ui.MainScreen
 import com.notnex.foldhelper.ui.OneUiTheme
 import com.notnex.foldhelper.ui.ScreenState
 import com.notnex.foldhelper.ui.UiState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
-import kotlin.concurrent.thread
 
 /** Связывает экран настроек на Compose с остальным приложением. */
 class MainActivity : ComponentActivity(), Actions {
@@ -68,15 +76,12 @@ class MainActivity : ComponentActivity(), Actions {
 
     private val shizukuPermission = Shizuku.OnRequestPermissionResultListener { _, _ ->
         reload()
-        tryRestore()
+        Restore.start(this)
     }
     private val shizukuBinder = Shizuku.OnBinderReceivedListener {
         reload()
-        tryRestore()
+        Restore.start(this)
     }
-
-    /** Идёт восстановление из файла настроек. */
-    private var restoring = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +89,19 @@ class MainActivity : ComponentActivity(), Actions {
         enableEdgeToEdge()
         Shizuku.addRequestPermissionResultListener(shizukuPermission)
         Shizuku.addBinderReceivedListener(shizukuBinder)
+        // Фоновая работа (восстановление, запреты, импорт) могла закончиться, пока окно было другим
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    DataChanged.flow.drop(1).collect {
+                        noteScreen()
+                        reload()
+                        countDisabled()
+                    }
+                }
+                launch { Restore.running.drop(1).collect { reload() } }
+            }
+        }
         setContent {
             OneUiTheme {
                 val state = remember(refresh) { readState() }
@@ -124,39 +142,9 @@ class MainActivity : ComponentActivity(), Actions {
         if (Links.isOn(this)) runLinks(all = false)
         val app = applicationContext
         // Запреты интернета могли остаться в системе от прошлой установки
-        thread { if (NetBlock.sync(app)) runOnUiThread { if (!isDestroyed) reload() } }
+        lifecycleScope.launch { if (NetBlock.sync(app)) reload() }
         countDisabled()
-        tryRestore()
-    }
-
-    /** Вернуть из очереди отключённые приложения и запреты интернета, если Shizuku уже готов. */
-    private fun tryRestore() {
-        if (restoring || Restore.need(this) != Restore.Need.READY || !Restore.anyInstalled(this)) return
-        restoring = true
-        reload()
-        val app = applicationContext
-        thread {
-            val message = try {
-                val done = Restore.run(app)
-                listOfNotNull(
-                    app.getString(R.string.restore_done_disabled, done.disabled).takeIf { done.disabled > 0 },
-                    app.getString(R.string.restore_done_blocked, done.blocked).takeIf { done.blocked > 0 },
-                    app.getString(R.string.restore_done_left, done.left).takeIf { done.left > 0 },
-                ).joinToString(app.getString(R.string.list_separator)).ifEmpty { null }
-            } catch (e: ShellUnavailable) {
-                e.message
-            } catch (e: Exception) {
-                Log.e(TAG, "restore failed", e)
-                app.getString(R.string.restore_failed, e.message)
-            }
-            runOnUiThread {
-                restoring = false
-                if (isDestroyed) return@runOnUiThread
-                message?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() }
-                countDisabled()
-                reload()
-            }
-        }
+        Restore.start(this)
     }
 
     override fun installShizuku() {
@@ -176,13 +164,11 @@ class MainActivity : ComponentActivity(), Actions {
 
     private fun countDisabled() {
         val app = applicationContext
-        thread {
+        lifecycleScope.launch {
             val count = AppDisable.disabled(app).size
-            runOnUiThread {
-                if (isDestroyed || count == disabledApps) return@runOnUiThread
-                disabledApps = count
-                reload()
-            }
+            if (count == disabledApps) return@launch
+            disabledApps = count
+            reload()
         }
     }
 
@@ -196,41 +182,45 @@ class MainActivity : ComponentActivity(), Actions {
 
     private fun saveSettings(uri: Uri) {
         val app = applicationContext
-        thread {
+        appScope.launch {
             val error = try {
-                app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.export(app).toByteArray()) }
+                val json = Backup.export(app)
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) }
+                }
                 null
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "export failed", e)
                 app.getString(R.string.export_failed, e.message)
             }
-            // Итог показываем и после закрытия окна: файл уже записан или нет
-            runOnUiThread { Toast.makeText(app, error ?: app.getString(R.string.export_done), Toast.LENGTH_SHORT).show() }
+            toast(error ?: app.getString(R.string.export_done))
         }
     }
 
     private fun loadSettings(uri: Uri) {
         val app = applicationContext
-        thread {
+        appScope.launch {
             val result = try {
-                val text = app.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                val text = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                }
                 Backup.import(app, text)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "import failed", e)
                 Backup.ImportResult(false, app.getString(R.string.import_failed, e.message))
             }
-            runOnUiThread {
-                // Настройки уже записаны, поэтому применяем их, даже если окно закрыли
-                if (result.applied) Backup.applyNow(app)
-                Toast.makeText(app, result.error ?: app.getString(R.string.import_done), Toast.LENGTH_SHORT).show()
-                if (isDestroyed) return@runOnUiThread
-                noteScreen()
-                reload()
-                if (result.applied) {
-                    // Shizuku запущен, но без разрешения: сразу спросить, чтобы вернуть остальное
-                    if (Restore.need(this) == Restore.Need.ALLOW_SHIZUKU) Shizuku.requestPermission(1)
-                    tryRestore()
-                }
+            // Настройки уже записаны, поэтому применяем их, даже если окно закрыли
+            if (result.applied) Backup.applyNow(app)
+            toast(result.error ?: app.getString(R.string.import_done))
+            DataChanged.notifyChanged()
+            if (result.applied) {
+                // Shizuku запущен, но без разрешения: сразу спросить, чтобы вернуть остальное
+                if (Restore.need(app) == Restore.Need.ALLOW_SHIZUKU) Shizuku.requestPermission(1)
+                Restore.start(app)
             }
         }
     }
@@ -290,7 +280,7 @@ class MainActivity : ComponentActivity(), Actions {
             disabledApps = disabledApps,
             restorePending = Restore.pending(this),
             restoreNeed = Restore.need(this),
-            restoring = restoring,
+            restoring = Restore.running.value,
             netBlocked = NetBlock.blocked(this),
             netWaitingReboot = NetBlock.waitingReboot(this),
         )
@@ -462,24 +452,23 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun setNetBlocked(packageName: String, blocked: Boolean) {
         val app = applicationContext
-        thread {
+        appScope.launch {
             val error = NetBlock.set(app, packageName, blocked)
-            runOnUiThread {
-                if (error != null) toast(error)
-                if (!isDestroyed) reload()
-            }
+            if (error != null) toast(error)
+            DataChanged.notifyChanged()
         }
     }
 
     override fun setAppDisabled(packageName: String, disabled: Boolean, done: (Boolean) -> Unit) {
         val app = applicationContext
-        thread {
+        // Само отключение доходит до конца и без окна; колбэк нужен только живому экрану
+        val error = appScope.async {
             val error = AppDisable.set(app, packageName, disabled)
-            runOnUiThread {
-                if (error != null) toast(error) else countDisabled()
-                if (!isDestroyed) done(error == null)
-            }
+            if (error != null) toast(error)
+            DataChanged.notifyChanged()
+            error
         }
+        lifecycleScope.launch { done(error.await() == null) }
     }
 
     override fun addWidget() {
@@ -503,18 +492,13 @@ class MainActivity : ComponentActivity(), Actions {
 
     private fun runLinks(all: Boolean) {
         val app = applicationContext
-        thread {
-            val before = prefs(app).getString(Key.LINKS_STATUS, null)
+        appScope.launch {
             val result = Links.run(app, all)
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                if (all) Toast.makeText(app, result, Toast.LENGTH_LONG).show()
-                if (prefs(app).getString(Key.LINKS_STATUS, null) != before) reload()
-            }
+            if (all) Toast.makeText(app, result, Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
+    private fun toast(value: String) = Toast.makeText(applicationContext, value, Toast.LENGTH_SHORT).show()
 
     private companion object {
         const val ACTION_WIDGET_ADDED = "com.notnex.foldhelper.WIDGET_ADDED"

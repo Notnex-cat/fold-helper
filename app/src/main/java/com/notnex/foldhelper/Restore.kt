@@ -2,6 +2,15 @@ package com.notnex.foldhelper
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
+import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import rikka.shizuku.Shizuku
 
 /**
@@ -15,6 +24,12 @@ object Restore {
     enum class Need { NONE, INSTALL_SHIZUKU, START_SHIZUKU, ALLOW_SHIZUKU, READY }
 
     class Done(val disabled: Int, val blocked: Int, val left: Int)
+
+    private val mutex = Mutex()
+    private val runningFlow = MutableStateFlow(false)
+
+    /** Идёт восстановление: окно показывает это и перечитывает состояние по окончании. */
+    val running: StateFlow<Boolean> = runningFlow.asStateFlow()
 
     fun toDisable(context: Context): Set<String> =
         prefs(context).getStringSet(Key.RESTORE_DISABLE, null)?.toSet() ?: emptySet()
@@ -52,14 +67,44 @@ object Restore {
         }
     }
 
-    /** Блокирует поток, бросает ShellUnavailable. */
-    @Synchronized
-    fun run(context: Context): Done {
-        val disable = toDisable(context)
-        val block = toBlock(context)
-        val disabled = if (disable.isEmpty()) emptySet() else AppDisable.disableAll(context, disable)
-        val blocked = if (block.isEmpty()) emptySet() else NetBlock.blockAll(context, block)
-        save(context, disable - disabled, block - blocked)
-        return Done(disabled.size, blocked.size, pending(context))
+    /** Бросает ShellUnavailable. */
+    suspend fun run(context: Context): Done = mutex.withLock {
+        // Флаг ставится до первой приостановки: повторный запуск из главного потока его уже увидит
+        runningFlow.value = true
+        try {
+            val disable = toDisable(context)
+            val block = toBlock(context)
+            val disabled = if (disable.isEmpty()) emptySet() else AppDisable.disableAll(context, disable)
+            val blocked = if (block.isEmpty()) emptySet() else NetBlock.blockAll(context, block)
+            save(context, disable - disabled, block - blocked)
+            Done(disabled.size, blocked.size, pending(context))
+        } finally {
+            runningFlow.value = false
+        }
+    }
+
+    /** Запускает восстановление, если Shizuku готов и есть что восстанавливать. Доходит до конца и без окна. */
+    fun start(context: Context) {
+        val app = context.applicationContext
+        if (running.value || need(app) != Need.READY || !anyInstalled(app)) return
+        appScope.launch {
+            val message = try {
+                val done = run(app)
+                listOfNotNull(
+                    app.getString(R.string.restore_done_disabled, done.disabled).takeIf { done.disabled > 0 },
+                    app.getString(R.string.restore_done_blocked, done.blocked).takeIf { done.blocked > 0 },
+                    app.getString(R.string.restore_done_left, done.left).takeIf { done.left > 0 },
+                ).joinToString(app.getString(R.string.list_separator)).ifEmpty { null }
+            } catch (e: ShellUnavailable) {
+                e.message
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "restore failed", e)
+                app.getString(R.string.restore_failed, e.message)
+            }
+            message?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() }
+            DataChanged.notifyChanged()
+        }
     }
 }

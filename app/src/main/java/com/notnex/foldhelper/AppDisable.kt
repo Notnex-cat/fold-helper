@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Отключение приложений, как `pm disable-user` с компьютера: приложение не запускается и пропадает
@@ -29,28 +32,28 @@ object AppDisable {
         "moe.shizuku.privileged.api",
     )
 
-    /** Все приложения, кроме тех, что отключать нельзя. Блокирует поток. */
-    fun apps(context: Context): List<AppEntry> {
+    /** Все приложения, кроме тех, что отключать нельзя. */
+    suspend fun apps(context: Context): List<AppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val keep = CRITICAL + context.packageName + listOfNotNull(launcher(context), keyboard(context))
-        return pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+        pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
             .filter { it.packageName !in keep }
             .map { AppList.entry(pm, it) }
     }
 
-    /** Отключённые пользователем или системой. Блокирует поток. */
-    fun disabled(context: Context): Set<String> {
+    /** Отключённые пользователем или системой. */
+    suspend fun disabled(context: Context): Set<String> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        return pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+        pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
             .filterTo(mutableSetOf()) { isDisabled(pm, it.packageName) }
             .mapTo(mutableSetOf()) { it.packageName }
     }
 
     /**
      * Отключить сразу многие, одним подключением к Shizuku (восстановление из файла). Неустановленные
-     * пропускаются. Возвращает отключённые, включая уже отключённые раньше. Блокирует поток, бросает ShellUnavailable.
+     * пропускаются. Возвращает отключённые, включая уже отключённые раньше. Бросает ShellUnavailable.
      */
-    fun disableAll(context: Context, names: Set<String>): Set<String> {
+    suspend fun disableAll(context: Context, names: Set<String>): Set<String> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val installed = names.filterTo(mutableSetOf()) { it !in CRITICAL && it != context.packageName && isInstalled(pm, it) }
         val targets = installed.filterNot { isDisabled(pm, it) }
@@ -58,7 +61,7 @@ object AppDisable {
             val userId = Process.myUid() / 100_000
             Shell.use(context) { shell -> targets.forEach { shell.setAppEnabled(it, false, userId) } }
         }
-        return installed.filterTo(mutableSetOf()) { isDisabled(pm, it) }
+        installed.filterTo(mutableSetOf()) { isDisabled(pm, it) }
     }
 
     private fun isInstalled(pm: PackageManager, packageName: String): Boolean = try {
@@ -68,10 +71,10 @@ object AppDisable {
         false
     }
 
-    /** Блокирует поток. Возвращает текст ошибки или null. */
-    fun set(context: Context, packageName: String, disable: Boolean): String? {
-        if (packageName in CRITICAL) return context.getString(R.string.app_critical)
-        return try {
+    /** Возвращает текст ошибки или null. */
+    suspend fun set(context: Context, packageName: String, disable: Boolean): String? = withContext(Dispatchers.IO) {
+        if (packageName in CRITICAL) return@withContext context.getString(R.string.app_critical)
+        try {
             val code = Shell.use(context) { it.setAppEnabled(packageName, !disable, Process.myUid() / 100_000) }
             when {
                 isDisabled(context.packageManager, packageName) == disable -> null
@@ -79,6 +82,8 @@ object AppDisable {
             }
         } catch (e: ShellUnavailable) {
             e.message
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "app disable $packageName", e)
             context.getString(R.string.error, e.message)

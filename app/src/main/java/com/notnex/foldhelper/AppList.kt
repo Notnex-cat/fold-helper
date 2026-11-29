@@ -5,6 +5,8 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Приложение в списках «Интернет приложениям» и «Отключение приложений». */
 class AppEntry(val packageName: String, val label: String, val system: Boolean)
@@ -23,8 +25,8 @@ object AppList {
             false
         }
 
-    /** Иконка приложения нужного размера; null, если приложения нет. Блокирует поток. */
-    fun icon(context: Context, packageName: String, sizePx: Int): Bitmap? = try {
+    /** Иконка приложения нужного размера; null, если приложения нет. */
+    suspend fun icon(context: Context, packageName: String, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) { try {
         val drawable = context.packageManager.getApplicationIcon(packageName)
         Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also { bitmap ->
             drawable.setBounds(0, 0, sizePx, sizePx)
@@ -32,5 +34,5 @@ object AppList {
         }
     } catch (e: PackageManager.NameNotFoundException) {
         null
-    }
+    } }
 }

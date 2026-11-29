@@ -7,6 +7,11 @@ import android.os.IBinder
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
@@ -18,6 +23,9 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
  * загрузке. Приложению, закрытому до последней перезагрузки, интернет вернётся после следующей.
  */
 object NetBlock {
+    /** sync, set и blockAll правят один и тот же список: по одному за раз. */
+    private val mutex = Mutex()
+
     fun blocked(context: Context): Set<String> =
         prefs(context).getStringSet(Key.NET_BLOCKED, null)?.toSet() ?: emptySet()
 
@@ -32,11 +40,12 @@ object NetBlock {
      * Сверяет список с правилами Samsung в системе. Они переживают удаление и переустановку Fold Helper,
      * а настройки приложения — нет: без сверки закрытое приложение выглядело бы открытым.
      * Список запретов мобильных данных система отдаёт без особых прав, Shizuku не нужен; Fold Helper
-     * всегда ставит оба правила сразу, так что этого списка хватает. Блокирует поток.
+     * всегда ставит оба правила сразу, так что этого списка хватает.
      * Возвращает true, если список изменился.
      */
-    @Synchronized
-    fun sync(context: Context): Boolean {
+    suspend fun sync(context: Context): Boolean = withContext(Dispatchers.IO) { mutex.withLock { syncLocked(context) } }
+
+    private fun syncLocked(context: Context): Boolean {
         val uids = systemBlockedUids() ?: return false
         val pm = context.packageManager
         // Только uid одного пакета: общие uid (например, службы Google, которым Samsung сам временно
@@ -73,9 +82,11 @@ object NetBlock {
         null
     }
 
-    /** Блокирует поток. Возвращает текст для пользователя или null, если сказать нечего. */
-    @Synchronized
-    fun set(context: Context, packageName: String, block: Boolean): String? {
+    /** Возвращает текст для пользователя или null, если сказать нечего. */
+    suspend fun set(context: Context, packageName: String, block: Boolean): String? =
+        withContext(Dispatchers.IO) { mutex.withLock { setLocked(context, packageName, block) } }
+
+    private suspend fun setLocked(context: Context, packageName: String, block: Boolean): String? {
         val uid = uidOf(context, packageName) ?: return context.getString(R.string.app_not_installed)
         val boot = bootCount(context)
         val prefs = prefs(context)
@@ -92,6 +103,8 @@ object NetBlock {
             }
         } catch (e: ShellUnavailable) {
             return e.message
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "net block $packageName", e)
             return context.getString(R.string.error, e.message)
@@ -115,10 +128,12 @@ object NetBlock {
 
     /**
      * Закрыть интернет сразу многим, одним подключением к Shizuku (восстановление из файла).
-     * Неустановленные пропускаются. Возвращает закрытые. Блокирует поток, бросает ShellUnavailable.
+     * Неустановленные пропускаются. Возвращает закрытые. Бросает ShellUnavailable.
      */
-    @Synchronized
-    fun blockAll(context: Context, names: Set<String>): Set<String> {
+    suspend fun blockAll(context: Context, names: Set<String>): Set<String> =
+        withContext(Dispatchers.IO) { mutex.withLock { blockAllLocked(context, names) } }
+
+    private suspend fun blockAllLocked(context: Context, names: Set<String>): Set<String> {
         val targets = names.mapNotNull { name -> uidOf(context, name)?.let { name to it } }
         if (targets.isEmpty()) return emptySet()
         val done = mutableSetOf<String>()
@@ -139,14 +154,14 @@ object NetBlock {
     }
 
     /**
-     * Все приложения с доступом в интернет: свои и системные (без иконки на рабочем столе тоже). Блокирует поток.
+     * Все приложения с доступом в интернет: свои и системные (без иконки на рабочем столе тоже).
      * Запрет ставится на uid, а не на пакет, поэтому в списке нет ядра системы (uid < 10000: закрыть сеть
      * uid 1000 — закрыть её самой системе, а uid 2000 — adb и Shizuku, и снять такое без перезагрузки
      * уже нельзя), приложений, чей uid делят несколько пакетов (запрет задел бы соседей), и Shizuku.
      */
-    fun apps(context: Context): List<AppEntry> {
+    suspend fun apps(context: Context): List<AppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        return pm.getInstalledApplications(0)
+        pm.getInstalledApplications(0)
             .filter { app ->
                 app.packageName != context.packageName && app.packageName != SHIZUKU &&
                     app.uid >= Process.FIRST_APPLICATION_UID &&

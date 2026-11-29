@@ -13,7 +13,12 @@ import android.text.format.DateFormat
 import android.util.Log
 import android.widget.RemoteViews
 import rikka.shizuku.Shizuku
-import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Ёмкость (ASOC) Samsung отдаёт и штатно, как BATTERY_PROPERTY_STATE_OF_HEALTH: нужно право BATTERY_STATS,
@@ -28,12 +33,17 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
 
         private const val FRESH_MS = 60_000L
 
+        private val mutex = Mutex()
+
         /** BatteryManager.BATTERY_PROPERTY_STATE_OF_HEALTH: системный API, в SDK скрыт. */
         private const val STATE_OF_HEALTH = 10
 
-        /** Свежие значения, а чего не прочитать — последние сохранённые. force — в обход кеша. Блокирует поток. */
-        @Synchronized
-        fun read(context: Context, force: Boolean = false): BatteryHealth {
+        /** Свежие значения, а чего не прочитать — последние сохранённые. force — в обход кеша. */
+        suspend fun read(context: Context, force: Boolean = false): BatteryHealth = mutex.withLock {
+            withContext(Dispatchers.IO) { readLocked(context, force) }
+        }
+
+        private suspend fun readLocked(context: Context, force: Boolean): BatteryHealth {
             // Экран и виджет часто спрашивают одновременно: износ за минуту не меняется.
             // Но если циклов нет, а Shizuku уже появился, ждать минуту незачем
             val recent = System.currentTimeMillis() - prefs(context).getLong(READ_AT, 0) < FRESH_MS
@@ -55,6 +65,8 @@ data class BatteryHealth(val asoc: Int?, val cycles: Int?, val readAt: Long) {
                 }
             } catch (e: ShellUnavailable) {
                 Log.i(TAG, "battery: ${e.message}")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "battery read failed", e)
             }
@@ -95,14 +107,18 @@ class BatteryWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
-        thread {
-            render(context, manager, ids)
-            pending.finish()
+        val app = context.applicationContext
+        appScope.launch {
+            try {
+                render(app, manager, ids)
+            } finally {
+                pending.finish()
+            }
         }
     }
 
     companion object {
-        private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        private suspend fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val health = BatteryHealth.read(context)
             val views = RemoteViews(context.packageName, R.layout.widget_battery)
             views.setTextViewText(R.id.asoc, health.asocText)

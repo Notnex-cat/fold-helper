@@ -105,9 +105,7 @@ import com.notnex.foldhelper.StatusIcons
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Снимок всего, что показывает экран. */
 data class UiState(
@@ -920,11 +918,9 @@ private fun NetworkSection(state: UiState, actions: Actions) {
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     // Порядок задаётся один раз при открытии: иначе строка уезжала бы из-под пальца после переключения
     LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) {
-            NetBlock.sync(context)
-            val blocked = NetBlock.blocked(context)
-            NetBlock.apps(context).sortedWith(compareBy({ it.packageName !in blocked }, { it.label.lowercase() }))
-        }
+        NetBlock.sync(context)
+        val blocked = NetBlock.blocked(context)
+        apps = NetBlock.apps(context).sortedWith(compareBy({ it.packageName !in blocked }, { it.label.lowercase() }))
     }
     OneCard { ShizukuRow(state, actions) }
     Caption(
@@ -949,11 +945,9 @@ private fun AppsSection(state: UiState, actions: Actions) {
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     var disabled by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            val off = AppDisable.disabled(context)
-            disabled = off
-            apps = AppDisable.apps(context).sortedWith(compareBy({ it.packageName !in off }, { it.label.lowercase() }))
-        }
+        val off = AppDisable.disabled(context)
+        disabled = off
+        apps = AppDisable.apps(context).sortedWith(compareBy({ it.packageName !in off }, { it.label.lowercase() }))
     }
     OneCard { ShizukuRow(state, actions) }
     Caption(
@@ -1113,7 +1107,7 @@ private fun AppIcon(packageName: String) {
     val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
     var icon by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(packageName) {
-        icon = withContext(Dispatchers.IO) { AppList.icon(context, packageName, sizePx)?.asImageBitmap() }
+        icon = AppList.icon(context, packageName, sizePx)?.asImageBitmap()
     }
     Box(Modifier.size(40.dp)) {
         icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
@@ -1126,13 +1120,13 @@ private fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
     var health by remember { mutableStateOf<BatteryHealth?>(null) }
     var manual by remember { mutableIntStateOf(0) }
     LaunchedEffect(refresh) {
-        health = withContext(Dispatchers.IO) { BatteryHealth.read(context) }
+        health = BatteryHealth.read(context)
     }
     // Нажатие на карточку: перечитать сразу, например после запуска Shizuku
     LaunchedEffect(manual) {
         if (manual == 0) return@LaunchedEffect
         health = null
-        health = withContext(Dispatchers.IO) { BatteryHealth.read(context, force = true) }
+        health = BatteryHealth.read(context, force = true)
         BatteryWidget.refresh(context)
     }
     OneCard {

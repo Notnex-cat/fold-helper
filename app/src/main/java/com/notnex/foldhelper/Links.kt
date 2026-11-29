@@ -11,11 +11,18 @@ import android.content.pm.PackageManager
 import android.os.Process
 import android.text.format.DateFormat
 import android.util.Log
-import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Включает «открывать поддерживаемые ссылки» установленным и обновлённым приложениям. */
 object Links {
     private const val PERIOD_MS = 60 * 60 * 1000L
+
+    private val mutex = Mutex()
 
     fun isOn(context: Context): Boolean = prefs(context).getBoolean(Key.LINKS, false)
 
@@ -42,9 +49,11 @@ object Links {
         )
     }
 
-    /** Блокирует поток, на главном не вызывать. Возвращает строку для экрана приложения. */
-    @Synchronized
-    fun run(context: Context, all: Boolean): String {
+    /** Возвращает строку для экрана приложения. */
+    suspend fun run(context: Context, all: Boolean): String = mutex.withLock { runLocked(context, all) }
+
+    private suspend fun runLocked(context: Context, all: Boolean): String = withContext(Dispatchers.IO) {
+
         val startedAt = System.currentTimeMillis()
         val since = prefs(context).getLong(Key.LINKS_SINCE, startedAt)
         val targets = context.packageManager.getInstalledPackages(0)
@@ -56,7 +65,7 @@ object Links {
             }
             .map { it.packageName }
         // Ничего нового: Shizuku не нужен
-        if (targets.isEmpty()) return context.getString(R.string.links_nothing_new)
+        if (targets.isEmpty()) return@withContext context.getString(R.string.links_nothing_new)
 
         val result = try {
             Shell.use(context) { shell ->
@@ -67,6 +76,8 @@ object Links {
             }
         } catch (e: ShellUnavailable) {
             context.getString(R.string.links_retry, e.message)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "links failed", e)
             context.getString(R.string.error, e.message)
@@ -74,15 +85,20 @@ object Links {
         val stamped = "${DateFormat.format("dd.MM HH:mm", startedAt)} — $result"
         prefs(context).edit().putString(Key.LINKS_STATUS, stamped).apply()
         Log.i(TAG, "links: $result")
-        return result
+        DataChanged.notifyChanged()
+        result
     }
 }
 
 class LinksJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        thread {
-            Links.run(this, all = false)
-            jobFinished(params, false)
+        val app = applicationContext
+        appScope.launch {
+            try {
+                Links.run(app, all = false)
+            } finally {
+                jobFinished(params, false)
+            }
         }
         return true
     }
