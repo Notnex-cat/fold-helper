@@ -1,21 +1,23 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.notnex.foldhelper.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,20 +53,26 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,9 +102,11 @@ import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.Screens
 import com.notnex.foldhelper.StatusIcons
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Снимок всего, что показывает экран. */
@@ -195,44 +205,162 @@ enum class Section(@StringRes val title: Int, val icon: Int, val tint: Long) {
 /** С этой ширины список разделов и открытый раздел стоят рядом, как в настройках на внутреннем экране. */
 private const val TWO_PANE_DP = 600
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
-    val colors = LocalOneColors.current
     val twoPane = LocalConfiguration.current.screenWidthDp >= TWO_PANE_DP
     var openName by rememberSaveable { mutableStateOf<String?>(null) }
     val open = openName?.let { Section.valueOf(it) }
-    // В два столбца какой-то раздел открыт всегда
-    val shown = open ?: if (twoPane) Section.GESTURES else null
-    BackHandler(enabled = !twoPane && open != null) { openName = null }
+    if (twoPane) {
+        TwoPaneScreen(state, refresh, actions, open ?: Section.GESTURES) { openName = it.name }
+    } else {
+        StackScreen(state, refresh, actions, open) { openName = it?.name }
+    }
+}
 
-    // Своё состояние вместо сохраняемого: свёрнутый на одном экране заголовок после складывания
-    // восстанавливался под чужие размеры, высота уходила в минус, и Material3 падал
+/** Два столбца: какой-то раздел открыт всегда. */
+@Composable
+private fun TwoPaneScreen(state: UiState, refresh: Int, actions: Actions, shown: Section, onOpen: (Section) -> Unit) {
+    ScreenScaffold(section = null, actions = actions) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+            Pane(Modifier.weight(0.42f)) { SectionList(state, shown, actions, onOpen) }
+            Spacer(Modifier.width(12.dp))
+            // У каждого раздела своя панель: новый открывается с начала и проявляется
+            AnimatedContent(
+                targetState = shown,
+                modifier = Modifier.weight(0.58f),
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 }) togetherWith fadeOut(tween(90))
+                },
+                label = "pane",
+            ) { section ->
+                Pane(Modifier.fillMaxWidth()) { SectionContent(section, state, refresh, actions) }
+            }
+        }
+    }
+}
+
+/**
+ * Один столбец, переходы как в настройках One UI: раздел наезжает на список справа, а при жесте «назад»
+ * уезжает за пальцем и открывает список под собой. [shown] — сколько раздела видно, от 0 до 1.
+ * Если система не присылает ход жеста, раздел так же уезжает по его окончании.
+ */
+@Composable
+private fun StackScreen(state: UiState, refresh: Int, actions: Actions, open: Section?, setOpen: (Section?) -> Unit) {
+    val shown = remember { Animatable(if (open != null) 1f else 0f) }
+    val scope = rememberCoroutineScope()
+    // Прокрутка и заголовок списка переживают заход в раздел, пока сам список не нарисован
+    val listScroll = rememberScrollState()
+    val listBar = rememberBarState()
+
+    fun close() {
+        scope.launch {
+            shown.animateTo(0f, tween(260))
+            setOpen(null)
+        }
+    }
+    // Раздел открыт, а анимации к нему не было (восстановление окна): показать сразу целиком
+    LaunchedEffect(Unit) { if (open != null) shown.snapTo(1f) }
+
+    PredictiveBackHandler(enabled = open != null) { events ->
+        try {
+            // Как в настройках: экран идёт за пальцем, но не уезжает целиком, пока жест не отпущен
+            events.collect { shown.snapTo(1f - 0.7f * it.progress) }
+            close()
+        } catch (e: CancellationException) {
+            scope.launch { shown.animateTo(1f, tween(200)) }
+            throw e
+        }
+    }
+
+    // Полностью закрытый разделом список не рисуется; перерисовка на каждый кадр идёт только в graphicsLayer
+    val listVisible by remember(open) { derivedStateOf { open == null || shown.value < 1f } }
+    Box(Modifier.fillMaxSize()) {
+        if (listVisible) {
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { translationX = -0.25f * size.width * shown.value }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Color.Black, alpha = 0.45f * shown.value)
+                    },
+            ) {
+                ScreenScaffold(section = null, actions = actions, barState = listBar) {
+                    Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp), listScroll) {
+                        SectionList(state, null, actions) { section ->
+                            setOpen(section)
+                            scope.launch { shown.animateTo(1f, tween(300)) }
+                        }
+                    }
+                }
+            }
+        }
+        if (open != null) {
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        translationX = size.width * (1f - shown.value)
+                        if (shown.value < 1f) {
+                            shape = RoundedCornerShape(28.dp)
+                            clip = true
+                        }
+                    }
+                    // Нажатия по пустому месту раздела не должны доходить до списка под ним
+                    .pointerInput(Unit) {},
+            ) {
+                key(open) {
+                    ScreenScaffold(section = open, actions = actions, onBack = ::close) {
+                        Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                            SectionContent(open, state, refresh, actions)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Своё состояние вместо сохраняемого: свёрнутый на одном экране заголовок после складывания
+ * восстанавливался под чужие размеры, высота уходила в минус, и Material3 падал.
+ */
+@Composable
+private fun rememberBarState(): TopAppBarState {
     val configuration = LocalConfiguration.current
-    val barState = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+    return remember(configuration.screenWidthDp, configuration.screenHeightDp) {
         TopAppBarState(initialHeightOffsetLimit = -Float.MAX_VALUE, initialHeightOffset = 0f, initialContentOffset = 0f)
     }
+}
+
+/** Экран с большим заголовком: [section] null — главный, с названием приложения и меню. */
+@Composable
+private fun ScreenScaffold(
+    section: Section?,
+    actions: Actions,
+    barState: TopAppBarState = rememberBarState(),
+    onBack: () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    val colors = LocalOneColors.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState)
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = colors.background,
         topBar = {
-            val inSection = !twoPane && shown != null
             LargeTopAppBar(
                 title = {
                     Text(
-                        if (inSection) stringResource(shown!!.title) else stringResource(R.string.app_name),
+                        stringResource(section?.title ?: R.string.app_name),
                         Modifier.fillMaxWidth().padding(end = 16.dp),
-                        textAlign = if (inSection) TextAlign.Start else TextAlign.Center,
+                        textAlign = if (section != null) TextAlign.Start else TextAlign.Center,
                         fontWeight = FontWeight.Bold,
-                        color = if (inSection) colors.text else colors.accent,
+                        color = if (section != null) colors.text else colors.accent,
                     )
                 },
                 navigationIcon = {
-                    if (inSection) {
+                    if (section != null) {
                         Box(
                             Modifier.size(48.dp).clip(CircleShape)
-                                .clickable(onClickLabel = stringResource(R.string.back), role = Role.Button) { openName = null },
+                                .clickable(onClickLabel = stringResource(R.string.back), role = Role.Button, onClick = onBack),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("‹", color = colors.text, fontSize = 34.sp)
@@ -241,7 +369,7 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
                 },
                 actions = {
                     // На главном экране: в разделе место справа занимать нечем, а меню там не к месту
-                    if (!inSection) SettingsMenu(actions)
+                    if (section == null) SettingsMenu(actions)
                 },
                 expandedHeight = 168.dp,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -252,41 +380,7 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
-            if (twoPane) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                    Pane(Modifier.weight(0.42f)) { SectionList(state, shown, actions) { openName = it.name } }
-                    Spacer(Modifier.width(12.dp))
-                    // У каждого раздела своя панель: новый открывается с начала и проявляется
-                    AnimatedContent(
-                        targetState = shown!!,
-                        modifier = Modifier.weight(0.58f),
-                        transitionSpec = {
-                            (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 }) togetherWith fadeOut(tween(90))
-                        },
-                        label = "pane",
-                    ) { section ->
-                        Pane(Modifier.fillMaxWidth()) { SectionContent(section, state, refresh, actions) }
-                    }
-                }
-            } else {
-                AnimatedContent(
-                    targetState = shown,
-                    transitionSpec = {
-                        // Раздел приезжает справа, возврат к списку — слева, как в настройках
-                        val direction = if (targetState != null) 1 else -1
-                        (slideInHorizontally(tween(260)) { direction * it / 6 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(260)) { -direction * it / 6 } + fadeOut(tween(120)))
-                    },
-                    label = "section",
-                ) { section ->
-                    Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                        if (section == null) SectionList(state, null, actions) { openName = it.name }
-                        else SectionContent(section, state, refresh, actions)
-                    }
-                }
-            }
-        }
+        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) { content() }
     }
 }
 
@@ -329,9 +423,9 @@ private fun SettingsMenu(actions: Actions) {
 
 /** Прокручиваемая колонка; на широком экране строки не растягиваются бесконечно. */
 @Composable
-private fun Pane(modifier: Modifier, content: @Composable () -> Unit) {
+private fun Pane(modifier: Modifier, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
     Column(
-        modifier.fillMaxHeight().verticalScroll(rememberScrollState()),
+        modifier.fillMaxHeight().verticalScroll(scroll),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
