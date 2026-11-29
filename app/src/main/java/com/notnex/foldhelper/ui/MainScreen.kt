@@ -2,6 +2,7 @@
 
 package com.notnex.foldhelper.ui
 
+import android.util.LruCache
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -35,6 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -231,7 +235,7 @@ private fun TwoPaneScreen(state: UiState, refresh: Int, actions: Actions, shown:
                 },
                 label = "pane",
             ) { section ->
-                Pane(Modifier.fillMaxWidth()) { SectionContent(section, state, refresh, actions) }
+                SectionPane(section, Modifier.fillMaxWidth(), state, refresh, actions)
             }
         }
     }
@@ -305,9 +309,7 @@ private fun StackScreen(state: UiState, refresh: Int, actions: Actions, open: Se
             ) {
                 key(open) {
                     ScreenScaffold(section = open, actions = actions, onBack = ::close) {
-                        Pane(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                            SectionContent(open, state, refresh, actions)
-                        }
+                        SectionPane(open, Modifier.fillMaxSize().padding(horizontal = 12.dp), state, refresh, actions)
                     }
                 }
             }
@@ -431,6 +433,16 @@ private fun Pane(modifier: Modifier, scroll: ScrollState = rememberScrollState()
     }
 }
 
+/** Разделы со списками приложений — на LazyColumn, остальные — в обычной прокручиваемой колонке. */
+@Composable
+private fun SectionPane(section: Section, modifier: Modifier, state: UiState, refresh: Int, actions: Actions) {
+    when (section) {
+        Section.NETWORK -> NetworkSection(modifier, state, actions)
+        Section.APPS -> AppsSection(modifier, state, actions)
+        else -> Pane(modifier) { SectionContent(section, state, refresh, actions) }
+    }
+}
+
 @Composable
 private fun SectionList(state: UiState, selected: Section?, actions: Actions, onOpen: (Section) -> Unit) {
     Permissions(state)
@@ -500,8 +512,8 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
         }
         Section.STATUS_BAR -> StatusBarSection(state, actions)
         Section.LINKS -> LinksSection(state, actions)
-        Section.NETWORK -> NetworkSection(state, actions)
-        Section.APPS -> AppsSection(state, actions)
+        // Рисуются в SectionPane, на LazyColumn
+        Section.NETWORK, Section.APPS -> Unit
         Section.BATTERY -> BatterySection(state, refresh, actions)
     }
 }
@@ -913,7 +925,7 @@ private fun LinksSection(state: UiState, actions: Actions) {
 }
 
 @Composable
-private fun NetworkSection(state: UiState, actions: Actions) {
+private fun NetworkSection(modifier: Modifier, state: UiState, actions: Actions) {
     val context = LocalContext.current.applicationContext
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     // Порядок задаётся один раз при открытии: иначе строка уезжала бы из-под пальца после переключения
@@ -922,13 +934,11 @@ private fun NetworkSection(state: UiState, actions: Actions) {
         val blocked = NetBlock.blocked(context)
         apps = NetBlock.apps(context).sortedWith(compareBy({ it.packageName !in blocked }, { it.label.lowercase() }))
     }
-    OneCard { ShizukuRow(state, actions) }
-    Caption(
-        stringResource(R.string.net_note)
-    )
-    AppPicker(
+    AppListPane(
+        modifier, state, actions,
         apps,
-        isOn = { it in state.netBlocked },
+        on = state.netBlocked,
+        note = stringResource(R.string.net_note),
         onWord = stringResource(R.string.net_on_word),
         systemNote = stringResource(R.string.net_system_note),
     ) { app ->
@@ -940,7 +950,7 @@ private fun NetworkSection(state: UiState, actions: Actions) {
 }
 
 @Composable
-private fun AppsSection(state: UiState, actions: Actions) {
+private fun AppsSection(modifier: Modifier, state: UiState, actions: Actions) {
     val context = LocalContext.current.applicationContext
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     var disabled by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -949,17 +959,15 @@ private fun AppsSection(state: UiState, actions: Actions) {
         disabled = off
         apps = AppDisable.apps(context).sortedWith(compareBy({ it.packageName !in off }, { it.label.lowercase() }))
     }
-    OneCard { ShizukuRow(state, actions) }
-    Caption(
-        stringResource(R.string.apps_note)
-    )
-    AppPicker(
+    AppListPane(
+        modifier, state, actions,
         apps,
-        isOn = { it in disabled },
+        on = disabled,
+        note = stringResource(R.string.apps_note),
         onWord = stringResource(R.string.apps_on_word),
+        systemNote = stringResource(R.string.apps_system_note),
         // Свои приложения проще удалить, отключать имеет смысл только системные
         systemOnly = true,
-        systemNote = stringResource(R.string.apps_system_note),
     ) { app ->
         SwitchRow(app.label, app.packageName in disabled, app.packageName, leading = { AppIcon(app.packageName) }) { off ->
             actions.setAppDisabled(app.packageName, off) { ok ->
@@ -1015,11 +1023,52 @@ private fun FilterMenu(selected: AppFilter, onSelect: (AppFilter) -> Unit) {
     }
 }
 
-/** Поиск, свои приложения и сворачиваемые системные. onWord — как назвать включённые в подписи группы. */
+private val CardRadius = 26.dp
+
+/** Элемент списка на всю доступную ширину, но не шире 640dp, по центру. */
+private fun LazyListScope.wide(key: Any, content: @Composable () -> Unit) {
+    item(key = key) { Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { content() } }
+}
+
+/** Одна строка карточки: у первой скруглены верхние углы, у последней нижние. */
 @Composable
-private fun AppPicker(
+private fun CardCell(top: Boolean, bottom: Boolean, divider: Boolean, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(
+        topStart = if (top) CardRadius else 0.dp,
+        topEnd = if (top) CardRadius else 0.dp,
+        bottomStart = if (bottom) CardRadius else 0.dp,
+        bottomEnd = if (bottom) CardRadius else 0.dp,
+    )
+    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(shape).background(LocalOneColors.current.card)) {
+        if (divider) RowDivider()
+        content()
+    }
+}
+
+private fun LazyListScope.cardCell(key: Any, top: Boolean, bottom: Boolean, content: @Composable () -> Unit) {
+    item(key = key) { CardCell(top, bottom, divider = false, content) }
+}
+
+/** Приложения как строки карточки. [hasHead] — над ними в той же карточке уже есть строка. */
+private fun LazyListScope.cardApps(list: List<AppEntry>, hasHead: Boolean, row: @Composable (AppEntry) -> Unit) {
+    itemsIndexed(list, key = { _, app -> app.packageName }) { index, app ->
+        CardCell(top = !hasHead && index == 0, bottom = index == list.lastIndex, divider = index > 0 || hasHead) { row(app) }
+    }
+}
+
+/**
+ * Раздел со списком приложений: заметка, поиск, свои приложения и сворачиваемые системные. [on] — включённые
+ * (заблокированные или отключённые), onWord — как назвать их в подписи группы. Состояние держится здесь,
+ * выше LazyColumn, чтобы не пропадало при прокрутке.
+ */
+@Composable
+private fun AppListPane(
+    modifier: Modifier,
+    state: UiState,
+    actions: Actions,
     apps: List<AppEntry>?,
-    isOn: (String) -> Boolean,
+    on: Set<String>,
+    note: String,
     onWord: String,
     systemNote: String,
     systemOnly: Boolean = false,
@@ -1027,87 +1076,108 @@ private fun AppPicker(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
-    Spacer(Modifier.height(8.dp))
-    SearchField(query, stringResource(R.string.search_apps)) { query = it }
-
-    if (apps == null) {
-        Spacer(Modifier.height(12.dp))
-        OneCard { InfoRow(stringResource(R.string.loading)) }
-        return
-    }
+    var filterName by rememberSaveable { mutableStateOf(AppFilter.ALL.name) }
+    val filter = AppFilter.valueOf(filterName)
     val search = query.trim()
-    val found = if (search.isEmpty()) apps else apps.filter {
-        it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true)
-    }
-    val (system, own) = found.partition { it.system }
 
-    if (systemOnly) {
-        var filterName by rememberSaveable { mutableStateOf(AppFilter.ALL.name) }
-        val filter = AppFilter.valueOf(filterName)
-        val shown = system.filter {
+    val parts = remember(apps, search) {
+        val found = when {
+            apps == null -> emptyList()
+            search.isEmpty() -> apps
+            else -> apps.filter { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }
+        }
+        found.partition { it.system }
+    }
+    val system = parts.first
+    val own = parts.second
+    val filtered = remember(system, filter, on) {
+        system.filter {
             when (filter) {
                 AppFilter.ALL -> true
-                AppFilter.ENABLED -> !isOn(it.packageName)
-                AppFilter.DISABLED -> isOn(it.packageName)
+                AppFilter.ENABLED -> it.packageName !in on
+                AppFilter.DISABLED -> it.packageName in on
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SectionTitle(stringResource(R.string.apps_system)) }
-            FilterMenu(filter) { filterName = it.name }
-        }
-        OneCard {
-            if (shown.isEmpty()) InfoRow(stringResource(R.string.nothing_found))
-            shown.forEachIndexed { index, app ->
-                if (index > 0) RowDivider()
-                row(app)
-            }
-        }
-        Caption(systemNote)
-        return
     }
+    val onCount = remember(system, on) { system.count { it.packageName in on } }
 
-    SectionTitle(stringResource(R.string.apps_mine))
-    OneCard {
-        if (own.isEmpty()) InfoRow(stringResource(R.string.nothing_found))
-        own.forEachIndexed { index, app ->
-            if (index > 0) RowDivider()
-            row(app)
+    LazyColumn(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+        wide("#shizuku") { OneCard { ShizukuRow(state, actions) } }
+        wide("#note") { Caption(note) }
+        wide("#search") {
+            Spacer(Modifier.height(8.dp))
+            SearchField(query, stringResource(R.string.search_apps)) { query = it }
         }
-    }
 
-    SectionTitle(stringResource(R.string.apps_system))
-    OneCard(Modifier.animateContentSize()) {
-        // При поиске совпадения среди системных видны сразу
-        val open = showSystem || search.isNotEmpty()
-        val on = system.count { isOn(it.packageName) }
-        if (search.isEmpty()) {
-            ExpandRow(
-                stringResource(R.string.apps_show_system),
-                listOfNotNull(
-                    pluralStringResource(R.plurals.apps_count, system.size, system.size),
-                    stringResource(R.string.apps_on_count, onWord, on).takeIf { on > 0 },
-                ).joinToString(stringResource(R.string.separator)),
-                open,
-            ) { showSystem = !showSystem }
-        }
-        if (open) {
-            if (system.isEmpty()) InfoRow(stringResource(R.string.nothing_found))
-            system.forEachIndexed { index, app ->
-                if (index > 0 || search.isEmpty()) RowDivider()
-                row(app)
+        if (apps == null) {
+            wide("#loading") {
+                Spacer(Modifier.height(12.dp))
+                OneCard { InfoRow(stringResource(R.string.loading)) }
             }
+        } else if (systemOnly) {
+            wide("#title_system") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SectionTitle(stringResource(R.string.apps_system)) }
+                    FilterMenu(filter) { filterName = it.name }
+                }
+            }
+            if (filtered.isEmpty()) {
+                cardCell("#empty_system", top = true, bottom = true) { InfoRow(stringResource(R.string.nothing_found)) }
+            } else {
+                cardApps(filtered, hasHead = false, row)
+            }
+            wide("#system_note") { Caption(systemNote) }
+        } else {
+            wide("#title_mine") { SectionTitle(stringResource(R.string.apps_mine)) }
+            if (own.isEmpty()) {
+                cardCell("#empty_mine", top = true, bottom = true) { InfoRow(stringResource(R.string.nothing_found)) }
+            } else {
+                cardApps(own, hasHead = false, row)
+            }
+
+            wide("#title_system") { SectionTitle(stringResource(R.string.apps_system)) }
+            // При поиске совпадения среди системных видны сразу
+            val open = showSystem || search.isNotEmpty()
+            val hasHead = search.isEmpty()
+            if (hasHead) {
+                cardCell("#expand", top = true, bottom = !open) {
+                    ExpandRow(
+                        stringResource(R.string.apps_show_system),
+                        listOfNotNull(
+                            pluralStringResource(R.plurals.apps_count, system.size, system.size),
+                            stringResource(R.string.apps_on_count, onWord, onCount).takeIf { onCount > 0 },
+                        ).joinToString(stringResource(R.string.separator)),
+                        open,
+                    ) { showSystem = !showSystem }
+                }
+            }
+            if (open) {
+                if (system.isEmpty()) {
+                    cardCell("#empty_system", top = !hasHead, bottom = true) { InfoRow(stringResource(R.string.nothing_found)) }
+                } else {
+                    cardApps(system, hasHead, row)
+                }
+            }
+            if (showSystem && search.isEmpty()) wide("#system_note") { Caption(systemNote) }
         }
+        item(key = "#bottom") { Spacer(Modifier.height(24.dp).navigationBarsPadding()) }
     }
-    if (showSystem && search.isEmpty()) Caption(systemNote)
 }
+
+/** Иконки живут дольше строк: при прокрутке LazyColumn строка создаётся заново, а иконка не должна мигать. */
+private val iconCache = LruCache<String, ImageBitmap>(200)
 
 @Composable
 private fun AppIcon(packageName: String) {
     val context = LocalContext.current.applicationContext
     val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
-    var icon by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
+    var icon by remember(packageName) { mutableStateOf(iconCache.get(packageName)) }
     LaunchedEffect(packageName) {
-        icon = AppList.icon(context, packageName, sizePx)?.asImageBitmap()
+        if (icon != null) return@LaunchedEffect
+        AppList.icon(context, packageName, sizePx)?.asImageBitmap()?.let {
+            iconCache.put(packageName, it)
+            icon = it
+        }
     }
     Box(Modifier.size(40.dp)) {
         icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) }

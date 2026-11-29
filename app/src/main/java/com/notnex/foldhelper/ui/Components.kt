@@ -46,6 +46,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.R
@@ -209,7 +210,7 @@ private fun OneSwitch(checked: Boolean) {
     val position by animateDpAsState(if (checked) 18.dp else 2.dp, label = "thumb")
     Box(Modifier.size(width = 38.dp, height = 22.dp).clip(CircleShape).background(track)) {
         Box(
-            Modifier.offset(x = position).align(Alignment.CenterStart).size(18.dp)
+            Modifier.offset { IntOffset(position.roundToPx(), 0) }.align(Alignment.CenterStart).size(18.dp)
                 .clip(CircleShape).background(Color.White),
         )
     }

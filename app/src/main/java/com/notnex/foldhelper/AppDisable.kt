@@ -44,7 +44,9 @@ object AppDisable {
     /** Отключённые пользователем или системой. */
     suspend fun disabled(context: Context): Set<String> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+        // Точное состояние спрашиваем только у тех, у кого флаг enabled уже сброшен
         pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+            .filter { !it.enabled }
             .filterTo(mutableSetOf()) { isDisabled(pm, it.packageName) }
             .mapTo(mutableSetOf()) { it.packageName }
     }
