@@ -198,7 +198,10 @@ private object BatteryHistoryReader {
                     val start = bucketStart(from)
                     val to = minOf(t1, start + BUCKET_MS)
                     val bucket = acc.getOrPut(start) { Acc(s0.level, s0.plugged) }
-                    if (s0.screenOn) bucket.on += to - from else bucket.off += to - from
+                    // Как у Samsung, время экрана считается только от батареи
+                    if (!s0.plugged) {
+                        if (s0.screenOn) bucket.on += to - from else bucket.off += to - from
+                    }
                     from = to
                 }
             }
@@ -292,11 +295,6 @@ object BatteryHistoryStore {
                 "battery history: items=${history.items}, from=${wall(history.fromMs)}, to=${wall(history.toMs)}, " +
                     "buckets=${history.buckets.size}, took=${System.currentTimeMillis() - began}ms",
             )
-            // TODO временно: сверка суток с экраном Samsung
-            val midnight = java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val today = history.buckets.filter { it.start >= midnight }
-            Log.i(TAG, "battery history today: drop=${today.sumOf { it.drop }}, on=${today.sumOf { it.screenOnMs } / 60000}m, off=${today.sumOf { it.screenOffMs } / 60000}m, " +
-                today.joinToString(" ") { "${it.level}${if (it.charging) "c" else ""}/${it.drop}" })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

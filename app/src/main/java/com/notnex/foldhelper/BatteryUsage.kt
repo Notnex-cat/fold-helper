@@ -33,9 +33,17 @@ class AppUsage(
     /** Время на переднем плане на каждом экране; 0 без доступа к статистике использования. */
     val innerForegroundMs: Long,
     val coverForegroundMs: Long,
+    /** Время в процессах на переднем плане и в фоне по данным системы, сумма по UID группы. */
+    val foregroundMs: Long,
+    val backgroundMs: Long,
+    /** Расход по компонентам (процессор, радио, GPS…), по убыванию мА·ч. */
+    val components: List<ComponentUsage>,
 ) {
     val totalMah: Double get() = onMah + offMah
 }
+
+/** Расход одного компонента [id] у приложения: [mah] и время работы [durationMs] (0, если система его не ведёт). */
+class ComponentUsage(val id: Int, val label: String, val mah: Double, val durationMs: Long)
 
 /** Сколько времени с последней зарядки экран был внутренним, внешним и выключенным. */
 class ScreenTimes(val innerMs: Long, val coverMs: Long, val offMs: Long)
@@ -94,7 +102,32 @@ object BatteryUsageReader {
     private const val FIRST_APP_UID = 10000
     private const val PER_USER_RANGE = 100000
 
+    /** Компоненты, что съели меньше и работали меньше, в деталях приложения не нужны. */
+    private const val MIN_COMPONENT_MAH = 0.05
+    private const val MIN_COMPONENT_MS = 60_000L
+
     private const val SYSTEM_KEY = "system"
+
+    /** Имя константы BatteryConsumer.POWER_COMPONENT_<имя> и строка названия. */
+    private val COMPONENT_NAMES = mapOf(
+        "CPU" to R.string.battery_component_cpu,
+        "SCREEN" to R.string.battery_component_screen,
+        "WIFI" to R.string.battery_component_wifi,
+        "MOBILE_RADIO" to R.string.battery_component_mobile_radio,
+        "GNSS" to R.string.battery_component_gnss,
+        "WAKELOCK" to R.string.battery_component_wakelock,
+        "BLUETOOTH" to R.string.battery_component_bluetooth,
+        "CAMERA" to R.string.battery_component_camera,
+        "AUDIO" to R.string.battery_component_audio,
+        "VIDEO" to R.string.battery_component_video,
+        "SENSORS" to R.string.battery_component_sensors,
+        "FLASHLIGHT" to R.string.battery_component_flashlight,
+        "MEMORY" to R.string.battery_component_memory,
+        "PHONE" to R.string.battery_component_phone,
+        "IDLE" to R.string.battery_component_idle,
+        "SYSTEM_SERVICES" to R.string.battery_component_system_services,
+        "AMBIENT_DISPLAY" to R.string.battery_component_ambient_display,
+    )
 
     /** UsageEvents.Event.ACTIVITY_DESTROYED: в SDK скрыт. */
     private const val ACTIVITY_DESTROYED = 24
@@ -154,7 +187,16 @@ object BatteryUsageReader {
 
     // --- Мощность ---
 
-    private class UidPower(val uid: Int, val on: Double, val off: Double, val background: Double)
+    /** [components]: id компонента → (мА·ч, длительность мс). */
+    private class UidPower(
+        val uid: Int,
+        val on: Double,
+        val off: Double,
+        val background: Double,
+        val foregroundMs: Long,
+        val backgroundMs: Long,
+        val components: Map<Int, DoubleArray>,
+    )
 
     private class Power(
         val startMs: Long,
@@ -164,6 +206,8 @@ object BatteryUsageReader {
         val deviceOn: Double,
         val deviceOff: Double,
         val uids: List<UidPower>,
+        /** id компонента → название: строка ресурса или имя из системы, если компонент незнакомый. */
+        val componentLabels: (Int) -> String?,
     )
 
     /**
@@ -187,6 +231,11 @@ object BatteryUsageReader {
         val powerTotal = consumerClass.getMethod("getConsumedPower")
         val componentIds = consumerClass.getMethod("getPowerComponentIds")
         val uidOf = uidClass.getMethod("getUid")
+        val durationOf = consumerClass.getMethod("getUsageDurationMillis", int)
+        val timeInState = uidClass.getMethod("getTimeInProcessStateMs", int)
+        // Значения состояний берутся у системы, а не зашиваются
+        val stateForeground = uidClass.getField("STATE_FOREGROUND").getInt(null)
+        val stateBackground = uidClass.getField("STATE_BACKGROUND").getInt(null)
 
         val dimensions = HashMap<Long, Any>()
         // Dimensions(компонент, состояние процесса, состояние экрана, состояние питания)
@@ -211,12 +260,16 @@ object BatteryUsageReader {
         try {
             // мА·ч при экране ON, при экране OTHER и в фоне; screen=ANY у фоновых состояний процесса не теряет ничего:
             // экран как компонент в них не делится
-            fun split(consumer: Any, withBackground: Boolean): DoubleArray {
+            // details: заполняется расходом и временем по компонентам (у устройства в целом не нужно)
+            fun split(consumer: Any, withBackground: Boolean, details: MutableMap<Int, DoubleArray>? = null): DoubleArray {
                 val result = DoubleArray(3)
                 for (component in componentIds.invoke(consumer) as IntArray) {
-                    result[0] += power(consumer, component, PROCESS_ANY, SCREEN_ON)
-                    result[1] += power(consumer, component, PROCESS_ANY, SCREEN_OTHER)
+                    val on = power(consumer, component, PROCESS_ANY, SCREEN_ON)
+                    val off = power(consumer, component, PROCESS_ANY, SCREEN_OTHER)
+                    result[0] += on
+                    result[1] += off
                     if (withBackground) for (state in BACKGROUND_STATES) result[2] += power(consumer, component, state, SCREEN_ANY)
+                    if (details != null) details[component] = doubleArrayOf(on + off, (durationOf.invoke(consumer, component) as Long).toDouble())
                 }
                 return result
             }
@@ -226,9 +279,16 @@ object BatteryUsageReader {
                 checkNotNull(consumer)
                 // Тысячи нулевых строк не читаем
                 if ((powerTotal.invoke(consumer) as Double) < MIN_MAH / 10) return@mapNotNull null
-                val (on, off, background) = split(consumer, true)
-                UidPower(uidOf.invoke(consumer) as Int, on, off, background)
+                val details = HashMap<Int, DoubleArray>()
+                val (on, off, background) = split(consumer, true, details)
+                UidPower(
+                    uidOf.invoke(consumer) as Int, on, off, background,
+                    foregroundMs = timeInState.invoke(consumer, stateForeground) as Long,
+                    backgroundMs = timeInState.invoke(consumer, stateBackground) as Long,
+                    components = details,
+                )
             }
+            val labels = componentLabels(context, consumerClass)
             return Power(
                 startMs = statsClass.getMethod("getStatsStartTimestamp").invoke(stats) as Long,
                 percent = statsClass.getMethod("getDischargePercentage").invoke(stats) as Int,
@@ -237,9 +297,34 @@ object BatteryUsageReader {
                 deviceOn = device[0],
                 deviceOff = device[1],
                 uids = uids,
+                componentLabels = labels,
             )
         } finally {
             statsClass.getMethod("close").invoke(stats)
+        }
+    }
+
+    /** Названия компонентов: константы POWER_COMPONENT_* читаются рефлексией, незнакомый id называет сама система. */
+    private fun componentLabels(context: Context, consumerClass: Class<*>): (Int) -> String? {
+        val known = HashMap<Int, String>()
+        for ((name, res) in COMPONENT_NAMES) {
+            try {
+                known[consumerClass.getField("POWER_COMPONENT_$name").getInt(null)] = context.getString(res)
+            } catch (e: ReflectiveOperationException) {
+                Log.w(TAG, "battery usage: no component $name")
+            }
+        }
+        val toString = try {
+            consumerClass.getMethod("powerComponentIdToString", Int::class.javaPrimitiveType)
+        } catch (e: NoSuchMethodException) {
+            null
+        }
+        return { id ->
+            known[id] ?: try {
+                toString?.invoke(null, id) as? String
+            } catch (e: ReflectiveOperationException) {
+                null
+            }
         }
     }
 
@@ -336,6 +421,9 @@ object BatteryUsageReader {
             var on = 0.0
             var off = 0.0
             var background = 0.0
+            var foregroundMs = 0L
+            var backgroundMs = 0L
+            val components = HashMap<Int, DoubleArray>()
         }
 
         val groups = LinkedHashMap<String, Group>()
@@ -347,6 +435,13 @@ object BatteryUsageReader {
             group.on += uid.on
             group.off += uid.off
             group.background += uid.background
+            group.foregroundMs += uid.foregroundMs
+            group.backgroundMs += uid.backgroundMs
+            for ((id, value) in uid.components) {
+                val sum = group.components.getOrPut(id) { DoubleArray(2) }
+                sum[0] += value[0]
+                sum[1] += value[1]
+            }
         }
 
         var appsOn = 0.0
@@ -396,6 +491,12 @@ object BatteryUsageReader {
                 coverMah = group.on * (1 - ratio),
                 innerForegroundMs = innerFg,
                 coverForegroundMs = coverFg,
+                foregroundMs = group.foregroundMs,
+                backgroundMs = group.backgroundMs,
+                components = group.components
+                    .filter { (_, v) -> v[0] >= MIN_COMPONENT_MAH || v[1] >= MIN_COMPONENT_MS }
+                    .map { (id, v) -> ComponentUsage(id, power.componentLabels(id) ?: id.toString(), v[0], v[1].toLong()) }
+                    .sortedByDescending { it.mah },
             )
         }.filter { it.totalMah >= MIN_MAH }.sortedByDescending { it.totalMah }
 
