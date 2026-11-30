@@ -2,16 +2,19 @@ package com.notnex.foldhelper
 
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 /**
  * Работает в процессе Shizuku с правами shell. Умеет ровно это: pm (ссылки, включение и отключение приложений), dumpsys, cmd connectivity
  * и правила Samsung «Wi-Fi» и «мобильные данные» для одного приложения, а также appops set (доступ к данным об использовании).
- * Плюс файловые операции строго внутри Android/data и Android/obb (для [AndroidDataProvider]).
+ * Плюс файловые операции строго внутри Android/data и Android/obb (для [AndroidDataProvider])
+ * и установка собственного обновления (cmd package install).
  */
 class ShellService : IShellService.Stub() {
 
@@ -29,6 +32,36 @@ class ShellService : IShellService.Stub() {
     override fun setAppOp(packageName: String, op: String, mode: String): Int {
         require(op.matches(Regex("[A-Z_]+")) && mode in APP_OP_MODES) { "Bad appops arguments" }
         return run("appops", "set", packageName, op, mode)
+    }
+
+    /**
+     * Ставит APK поверх с обходом блокировки низкого targetSdk: обычный установщик приложение с targetSdk 22 не примет.
+     * Поток идёт в stdin (-S размер), вывод команды уходит в лог. Результат — код выхода, 0 — успех.
+     */
+    override fun installApk(apk: ParcelFileDescriptor, size: Long): Int {
+        apk.use { pfd ->
+            require(size > 0 && pfd.statSize == size) { "Bad APK size" }
+            val process = ProcessBuilder(
+                "cmd", "package", "install", "-r", "--bypass-low-target-sdk-block", "-S", size.toString(),
+            ).redirectErrorStream(true).start()
+            // Вывод читается отдельно: иначе полный буфер остановил бы команду, пока мы ещё пишем в stdin
+            val output = StringBuilder()
+            val reader = thread(isDaemon = true) { output.append(process.inputStream.bufferedReader().readText()) }
+            var copied = true
+            try {
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                    process.outputStream.use { input.copyTo(it) }
+                }
+            } catch (e: IOException) {
+                // Команда могла закончиться раньше: причина будет в её выводе и коде
+                Log.w(TAG, "install: copy failed", e)
+                copied = false
+            }
+            val code = process.waitFor()
+            reader.join()
+            Log.i(TAG, "install: code=$code ${output.toString().trim()}")
+            return if (code == 0 && !copied) -1 else code
+        }
     }
 
     override fun setNetworkChain(enabled: Boolean): Int =

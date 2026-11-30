@@ -62,15 +62,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.notnex.foldhelper.Key
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.StatusIcons
+import com.notnex.foldhelper.prefs
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -157,6 +160,11 @@ interface Actions {
     fun installShizuku()
     fun forgetRestore()
     fun addWidget()
+    fun setUpdateCheck(on: Boolean)
+    fun checkUpdates()
+    fun installUpdate()
+    fun dismissUpdate()
+    fun openUpdatePage()
 }
 
 /** Разделы главного экрана, как в настройках One UI. */
@@ -401,11 +409,14 @@ private fun ScreenScaffold(
     }
 }
 
-/** Три точки справа вверху: экспорт и импорт настроек. */
+/** Три точки справа вверху: экспорт и импорт настроек, обновления. */
 @Composable
 private fun SettingsMenu(actions: Actions) {
     val colors = LocalOneColors.current
+    val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
+    // Перечитывается при каждом открытии меню: настройку мог поменять и импорт
+    val autoUpdates = remember(open) { prefs(context).getBoolean(Key.UPDATE_CHECK, true) }
     Box {
         Box(
             Modifier.size(48.dp).clip(CircleShape)
@@ -432,6 +443,21 @@ private fun SettingsMenu(actions: Actions) {
                 onClick = {
                     open = false
                     actions.importSettings()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_check_updates), color = colors.text) },
+                onClick = {
+                    open = false
+                    actions.checkUpdates()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_auto_updates), color = colors.text) },
+                trailingIcon = { if (autoUpdates) Text("✓", color = colors.accent, fontWeight = FontWeight.Bold) },
+                onClick = {
+                    open = false
+                    actions.setUpdateCheck(!autoUpdates)
                 },
             )
         }
@@ -472,6 +498,7 @@ private fun SectionPane(
 
 @Composable
 private fun SectionList(state: UiState, selected: Section?, actions: Actions, onOpen: (Section) -> Unit) {
+    UpdateCard(state, actions)
     Permissions(state)
     RestoreCard(state, actions)
     OneCard {

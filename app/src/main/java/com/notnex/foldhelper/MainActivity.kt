@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity(), Actions {
                 launch { Restore.running.drop(1).collect { reload() } }
             }
         }
+        // Раз в сутки (в остальное время — сохранённый ответ), только если проверка не выключена
+        val app = applicationContext
+        appScope.launch { Updates.autoCheck(app) }
         setContent {
             OneUiTheme {
                 val state = remember(refresh) { readState() }
@@ -155,6 +158,36 @@ class MainActivity : ComponentActivity(), Actions {
             startActivity(market)
         } catch (e: Exception) {
             startActivity(web)
+        }
+    }
+
+    override fun setUpdateCheck(on: Boolean) {
+        prefs(this).edit().putBoolean(Key.UPDATE_CHECK, on).apply()
+        if (on) appScope.launch { Updates.autoCheck(applicationContext) } else Updates.hide()
+    }
+
+    override fun checkUpdates() {
+        val app = applicationContext
+        appScope.launch {
+            when (Updates.checkManual(app)) {
+                null -> toast(app.getString(R.string.update_check_failed))
+                false -> toast(app.getString(R.string.update_up_to_date))
+                true -> Unit
+            }
+        }
+    }
+
+    override fun installUpdate() = Updates.install(this)
+
+    override fun dismissUpdate() = Updates.dismiss(this)
+
+    override fun openUpdatePage() {
+        val url = Updates.pageUrl()
+        try {
+            if (url == null) throw ActivityNotFoundException()
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            toast(getString(R.string.update_page_failed))
         }
     }
 

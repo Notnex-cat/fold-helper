@@ -321,4 +321,23 @@
     <string name="android_data_summary">Папки приложений в «Файлах» через Shizuku. В другом файловом менеджере можно добавить как папку (Fold Helper).</string>
     <string name="files_open_failed">Не удалось открыть «Файлы»</string>
     <string name="files_op_failed">Операция не удалась</string>
+
+    <!-- Обновления -->
+    <string name="menu_check_updates">Проверить обновления</string>
+    <string name="menu_auto_updates">Проверять обновления</string>
+    <string name="update_title">Доступна версия %1$s</string>
+    <string name="update_install">Обновить</string>
+    <string name="update_download">Скачать</string>
+    <string name="update_later">Позже</string>
+    <string name="update_show_all">Показать всё</string>
+    <string name="update_show_less">Свернуть</string>
+    <string name="update_downloading">Загрузка… %1$d%%</string>
+    <string name="update_installing">Установка…</string>
+    <string name="update_failed">Не удалось обновить: %1$s</string>
+    <string name="update_install_failed">Установщик вернул код %1$d</string>
+    <string name="update_size_mismatch">Размер скачанного файла не совпадает с релизом</string>
+    <string name="update_adb_note">Без Shizuku ставится с компьютера. Скачайте APK и выполните:</string>
+    <string name="update_up_to_date">Установлена последняя версия</string>
+    <string name="update_check_failed">Не удалось проверить обновления</string>
+    <string name="update_page_failed">Не удалось открыть страницу релиза</string>
 </resources>

@@ -33,4 +33,7 @@ interface IShellService {
 
     // appops set <пакет> <операция> <режим>
     int setAppOp(String packageName, String op, String mode) = 13;
+
+    // cmd package install -r: APK приходит дескриптором и подаётся в stdin; size — его точный размер
+    int installApk(in ParcelFileDescriptor apk, long size) = 14;
 }
