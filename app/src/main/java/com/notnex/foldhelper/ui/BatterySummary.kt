@@ -153,6 +153,11 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
     var dailyAgo by remember { mutableIntStateOf(0) }
     // Приложение, чья статистика открыта в шторке
     var sheet by remember { mutableStateOf<Pair<AppUsage, BatteryUsage>?>(null) }
+    // Подробности открываются на том же дне, что выбран в сводке
+    val openDay = {
+        pendingUsageDay = if (mode == MODE_DAILY) dailyAgo else 0
+        openDetails()
+    }
     // refresh, для которого история уже снята: при смене режима её заново снимать не нужно
     val synced = remember { intArrayOf(-1) }
 
@@ -191,10 +196,10 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
         // Как у Samsung: верх карточки (график и «Использование аккумулятора») открывает подробности без подсветки,
         // столбики недели выбирают день, а приложение открывает свою статистику
         val onApp: (AppUsage, BatteryUsage) -> Unit = { app, usage -> sheet = app to usage }
-        if (mode == MODE_DAILY) DailyBody(daily, dailyAgo, openDetails, onApp) { dailyAgo = it }
-        else SinceBody(since, charge, remaining, openDetails, onApp)
+        if (mode == MODE_DAILY) DailyBody(daily, dailyAgo, openDay, onApp) { dailyAgo = it }
+        else SinceBody(since, charge, remaining, openDay, onApp)
         RowDivider()
-        ActionRow(stringResource(R.string.battery_view_details), onClick = openDetails)
+        ActionRow(stringResource(R.string.battery_view_details), onClick = openDay)
     }
 
     sheet?.let { (app, usage) ->
@@ -315,7 +320,12 @@ private fun DailyBody(
         if (data.days.any { it.hasData }) {
             Spacer(Modifier.height(16.dp))
             val last = data.days.lastIndex
-            ChartBox { WeekChart(data.days, (last - daysAgo).coerceIn(0, last), locale) { onDaysAgo(last - it) } }
+            // Первое нажатие выбирает день, повторное по выбранному открывает подробности за него
+            ChartBox {
+                WeekChart(data.days, (last - daysAgo).coerceIn(0, last), locale) {
+                    if (last - it == daysAgo) openDetails() else onDaysAgo(last - it)
+                }
+            }
         } else {
             InfoRow(stringResource(R.string.battery_history_empty))
         }

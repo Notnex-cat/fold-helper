@@ -74,6 +74,9 @@ import java.util.Locale
 
 private val Gutter = 20.dp
 
+/** День (сколько дней назад), который сводка просит открыть в подробностях; -1 — сегодня. */
+internal var pendingUsageDay = -1
+
 /** Подстраница «Расход батареи»: за выбранный день по экранам Fold и по приложениям. */
 @Composable
 internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: Int) {
@@ -88,7 +91,8 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     // Корзины истории заряда из хранилища и выбранный день: 0 — сегодня, 1 — вчера и так далее
     var history by remember { mutableStateOf<List<BatteryBucket>>(emptyList()) }
-    var daysAgo by rememberSaveable { mutableIntStateOf(0) }
+    // День, выбранный в сводке «Батареи», открывается сразу; дальше живёт своим состоянием
+    var daysAgo by rememberSaveable { mutableIntStateOf(pendingUsageDay.coerceAtLeast(0).also { pendingUsageDay = -1 }) }
     // Выбранное двухчасовое окно выбранного дня (0..11), -1 — весь день; сбрасывается при смене дня
     var window by rememberSaveable { mutableIntStateOf(-1) }
     // Начало текущего цикла заряда: раньше него данных по окнам нет
