@@ -30,4 +30,7 @@ interface IShellService {
     boolean deletePath(String path) = 11;
 
     boolean renamePath(String from, String to) = 12;
+
+    // appops set <пакет> <операция> <режим>
+    int setAppOp(String packageName, String op, String mode) = 13;
 }

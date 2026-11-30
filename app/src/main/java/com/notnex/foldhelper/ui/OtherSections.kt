@@ -157,7 +157,7 @@ internal fun FilesSection(state: UiState, actions: Actions) {
 }
 
 @Composable
-internal fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
+internal fun BatterySection(state: UiState, refresh: Int, actions: Actions, openSection: (Section) -> Unit) {
     val context = LocalContext.current.applicationContext
     var health by remember { mutableStateOf<BatteryHealth?>(null) }
     var manual by remember { mutableIntStateOf(0) }
@@ -171,6 +171,13 @@ internal fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
         health = BatteryHealth.read(context, force = true)
         BatteryWidget.refresh(context)
     }
+    OneCard {
+        ActionRow(
+            stringResource(R.string.section_battery_usage),
+            stringResource(R.string.battery_usage_note),
+        ) { openSection(Section.BATTERY_USAGE) }
+    }
+    Spacer(Modifier.height(12.dp))
     OneCard {
         SwitchRow(
             stringResource(R.string.pass_through),

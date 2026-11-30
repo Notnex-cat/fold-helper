@@ -157,6 +157,36 @@
     <string name="battery_data">Данные: %1$s</string>
     <string name="battery_data_no_shizuku">Данные: %1$s. Для числа циклов нужен Shizuku</string>
 
+    <!-- Расход батареи -->
+    <string name="section_battery_usage">Расход батареи</string>
+    <string name="battery_usage_note">По экранам и приложениям с последней зарядки</string>
+    <string name="battery_usage_since">С последней зарядки · %1$s назад</string>
+    <string name="battery_usage_used">Использовано %1$s (%2$s)</string>
+    <string name="battery_usage_percent">%1$d %%</string>
+    <string name="battery_unit_mah">%1$s мАч</string>
+    <string name="duration_h_m">%1$d ч %2$d мин</string>
+    <string name="duration_h">%1$d ч</string>
+    <string name="duration_m">%1$d мин</string>
+    <string name="battery_usage_inner">Внутренний экран</string>
+    <string name="battery_usage_cover">Внешний экран</string>
+    <string name="battery_usage_sleep">Сон</string>
+    <string name="battery_usage_screen_on">Экран включён</string>
+    <string name="battery_usage_apps">Приложения</string>
+    <string name="battery_usage_app_split">Внутр. %1$s · Внешн. %2$s · Сон %3$s мАч</string>
+    <string name="battery_usage_app_split_no_access">Экран %1$s · Сон %2$s мАч</string>
+    <string name="battery_usage_fg_inner">На переднем плане, внутренний экран: %1$s</string>
+    <string name="battery_usage_fg_cover">На переднем плане, внешний экран: %1$s</string>
+    <string name="battery_usage_background">Расход в фоне: %1$s</string>
+    <string name="battery_usage_estimate_note">Оценка по времени использования на каждом экране</string>
+    <string name="battery_usage_access_title">Нужен доступ к данным об использовании</string>
+    <string name="battery_usage_access_note">Разрешите его, чтобы разделить расход между внутренним и внешним экраном</string>
+    <string name="battery_usage_access_failed">Не удалось выдать доступ</string>
+    <string name="battery_usage_unavailable">Статистика батареи недоступна</string>
+    <string name="battery_usage_no_permission">Нет доступа к статистике батареи. Выполните с компьютера: adb shell pm grant %1$s android.permission.BATTERY_STATS</string>
+    <string name="battery_usage_error">Не удалось прочитать статистику батареи: %1$s</string>
+    <string name="battery_usage_system">Система Android</string>
+    <string name="battery_usage_unknown">Приложение (UID %1$d)</string>
+
     <!-- Плитки, виджет -->
     <string name="tile_left">Жест слева</string>
     <string name="tile_left_off">Отключён</string>

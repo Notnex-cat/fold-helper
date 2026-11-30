@@ -10,7 +10,7 @@ import kotlin.system.exitProcess
 
 /**
  * Работает в процессе Shizuku с правами shell. Умеет ровно это: pm (ссылки, включение и отключение приложений), dumpsys, cmd connectivity
- * и правила Samsung «Wi-Fi» и «мобильные данные» для одного приложения.
+ * и правила Samsung «Wi-Fi» и «мобильные данные» для одного приложения, а также appops set (доступ к данным об использовании).
  * Плюс файловые операции строго внутри Android/data и Android/obb (для [AndroidDataProvider]).
  */
 class ShellService : IShellService.Stub() {
@@ -24,6 +24,12 @@ class ShellService : IShellService.Stub() {
 
     override fun setAppEnabled(packageName: String, enabled: Boolean, userId: Int): Int =
         run("pm", if (enabled) "enable" else "disable-user", "--user", userId.toString(), packageName)
+
+    /** Только операция вида GET_USAGE_STATS и известный режим: строки идут в команду как отдельные аргументы. */
+    override fun setAppOp(packageName: String, op: String, mode: String): Int {
+        require(op.matches(Regex("[A-Z_]+")) && mode in APP_OP_MODES) { "Bad appops arguments" }
+        return run("appops", "set", packageName, op, mode)
+    }
 
     override fun setNetworkChain(enabled: Boolean): Int =
         run("cmd", "connectivity", "set-chain3-enabled", enabled.toString())
@@ -130,6 +136,7 @@ class ShellService : IShellService.Stub() {
     }
 
     private companion object {
+        val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
         val ROOTS = listOf("/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb").map { File(it).canonicalPath }
     }
 }

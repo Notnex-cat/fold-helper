@@ -12,6 +12,9 @@
     <!-- Ёмкость аккумулятора (ASOC) без Shizuku; выдаётся через adb -->
     <uses-permission android:name="android.permission.BATTERY_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Время на внутреннем и внешнем экране для расхода батареи; выдаётся в «Доступе к данным об использовании» -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
 
     <application

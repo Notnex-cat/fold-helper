@@ -162,6 +162,36 @@
     <string name="battery_data">Data: %1$s</string>
     <string name="battery_data_no_shizuku">Data: %1$s. Shizuku is needed for the cycle count</string>
 
+    <!-- Расход батареи -->
+    <string name="section_battery_usage">Battery usage</string>
+    <string name="battery_usage_note">By screen and by app, since the last charge</string>
+    <string name="battery_usage_since">Since last charge · %1$s ago</string>
+    <string name="battery_usage_used">Used %1$s (%2$s)</string>
+    <string name="battery_usage_percent">%1$d %%</string>
+    <string name="battery_unit_mah">%1$s mAh</string>
+    <string name="duration_h_m">%1$d h %2$d min</string>
+    <string name="duration_h">%1$d h</string>
+    <string name="duration_m">%1$d min</string>
+    <string name="battery_usage_inner">Inner screen</string>
+    <string name="battery_usage_cover">Cover screen</string>
+    <string name="battery_usage_sleep">Sleep</string>
+    <string name="battery_usage_screen_on">Screen on</string>
+    <string name="battery_usage_apps">Apps</string>
+    <string name="battery_usage_app_split">Inner %1$s · Cover %2$s · Sleep %3$s mAh</string>
+    <string name="battery_usage_app_split_no_access">Screen on %1$s · Sleep %2$s mAh</string>
+    <string name="battery_usage_fg_inner">Inner screen in the foreground: %1$s</string>
+    <string name="battery_usage_fg_cover">Cover screen in the foreground: %1$s</string>
+    <string name="battery_usage_background">Background power: %1$s</string>
+    <string name="battery_usage_estimate_note">Estimated from usage time on each screen</string>
+    <string name="battery_usage_access_title">Usage access needed</string>
+    <string name="battery_usage_access_note">Allow it to split the battery use between the inner and cover screens</string>
+    <string name="battery_usage_access_failed">Couldn\'t grant access</string>
+    <string name="battery_usage_unavailable">Battery statistics unavailable</string>
+    <string name="battery_usage_no_permission">No access to battery statistics. Run from a PC: adb shell pm grant %1$s android.permission.BATTERY_STATS</string>
+    <string name="battery_usage_error">Couldn\'t read battery statistics: %1$s</string>
+    <string name="battery_usage_system">Android system</string>
+    <string name="battery_usage_unknown">App (UID %1$d)</string>
+
     <!-- Плитки, виджет -->
     <string name="tile_left">Left gesture</string>
     <string name="tile_left_off">Off</string>
