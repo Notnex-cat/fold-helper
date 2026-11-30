@@ -253,6 +253,7 @@ object Updates {
             current.value = UpdateState.Downloading(info, 0)
             var file: File? = null
             try {
+                Log.i(TAG, "update: downloading ${info.version}")
                 var last = 0L
                 file = UpdateChecker.download(app, info) { done ->
                     // Не чаще раза в 100 мс: кадр карточки стоит дороже, чем кусок файла
@@ -264,12 +265,14 @@ object Updates {
                 }
                 current.value = UpdateState.Installing(info)
                 val size = file.length()
+                Log.i(TAG, "update: downloaded $size bytes, installing")
                 val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
                 val code = try {
                     Shell.use(app) { it.installApk(pfd, size) }
                 } finally {
                     pfd.close()
                 }
+                Log.i(TAG, "update: installer code=$code")
                 if (code != 0) fail(app, info, app.getString(R.string.update_install_failed, code))
             } catch (e: CancellationException) {
                 throw e
