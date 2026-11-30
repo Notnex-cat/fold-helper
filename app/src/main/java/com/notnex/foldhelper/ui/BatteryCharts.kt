@@ -25,7 +25,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -244,9 +246,9 @@ internal fun LevelChart(day: DayHistory) {
     )
 }
 
-/** Расход по дням недели; выбранный день ярче остальных, пунктир — среднее по дням с данными, кроме сегодняшнего. */
+/** Расход по дням недели (без [onSelect] — только показ); выбранный день ярче остальных, пунктир — среднее по дням с данными, кроме сегодняшнего. */
 @Composable
-internal fun WeekChart(days: List<DayHistory>, selected: Int, locale: Locale, onSelect: (Int) -> Unit) {
+internal fun WeekChart(days: List<DayHistory>, selected: Int, locale: Locale, onSelect: ((Int) -> Unit)? = null) {
     val colors = LocalOneColors.current
     val top = niceMax(days.maxOf { it.drop }, 10, 5)
     val past = days.dropLast(1).filter { it.hasData }
@@ -283,6 +285,88 @@ internal fun HoursChart(day: DayHistory) {
         xLabels = listOf(0, 6, 12, 18).map { it to it.toString() },
         barFill = 0.6f,
     )
+}
+
+/**
+ * Уровень заряда с момента отключения зарядки: площадь по [points] (время мс и уровень %, по возрастанию, последняя —
+ * «сейчас») и, если [endMs] позже [nowMs], пунктирная оценка до 0 %. Ось Y справа: 0, 90 и 100, пунктир на 90.
+ * [startLabel] и [endLabel] — подписи начала и конца оси времени.
+ */
+@Composable
+internal fun ChargeChart(
+    points: List<Pair<Long, Float>>,
+    startMs: Long,
+    nowMs: Long,
+    endMs: Long,
+    startLabel: String,
+    endLabel: String,
+    modifier: Modifier = Modifier,
+    height: Dp = 170.dp,
+) {
+    val colors = LocalOneColors.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = TextStyle(color = colors.secondary, fontSize = 11.sp)
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val top = 6.dp.toPx()
+        val plotW = size.width - AxisWidth.toPx()
+        val plotH = size.height - LabelsHeight.toPx() - top
+        val bottom = top + plotH
+        val span = max(endMs - startMs, 60_000L).toFloat()
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+        fun xOf(time: Long) = plotW * ((time - startMs) / span).coerceIn(0f, 1f)
+        fun yOf(level: Float) = top + plotH * (1f - (level / 100f).coerceIn(0f, 1f))
+
+        fun label(text: String, x: Float, centerY: Float) {
+            val measured = measurer.measure(text, labelStyle)
+            drawText(measurer, text, Offset(x, centerY - measured.size.height / 2f), labelStyle)
+        }
+
+        for (level in listOf(0f, 100f)) {
+            drawLine(colors.divider, Offset(0f, yOf(level)), Offset(plotW, yOf(level)), strokeWidth = 1.dp.toPx())
+        }
+        for (level in listOf(0f, 90f, 100f)) label(level.toInt().toString(), plotW + 6.dp.toPx(), yOf(level))
+
+        if (points.isNotEmpty()) {
+            val first = points.first()
+            val last = points.last()
+            val line = Path().apply {
+                moveTo(xOf(first.first), yOf(first.second))
+                for ((time, level) in points.drop(1)) lineTo(xOf(time), yOf(level))
+            }
+            val area = Path().apply {
+                moveTo(xOf(first.first), bottom)
+                for ((time, level) in points) lineTo(xOf(time), yOf(level))
+                lineTo(xOf(last.first), bottom)
+                close()
+            }
+            drawPath(area, colors.accent.copy(alpha = 0.3f))
+            drawPath(line, colors.accent, style = Stroke(width = 2.dp.toPx()))
+            // Оценка: прямая от текущего уровня до нуля к моменту, который назвала система
+            if (endMs > last.first) {
+                val fill = Path().apply {
+                    moveTo(xOf(last.first), yOf(last.second))
+                    lineTo(xOf(endMs), bottom)
+                    lineTo(xOf(last.first), bottom)
+                    close()
+                }
+                val estimate = Path().apply {
+                    moveTo(xOf(last.first), yOf(last.second))
+                    lineTo(xOf(endMs), bottom)
+                }
+                drawPath(fill, colors.accent.copy(alpha = 0.1f))
+                drawPath(
+                    estimate, colors.accent.copy(alpha = 0.7f),
+                    style = Stroke(width = 2.dp.toPx(), pathEffect = dash),
+                )
+            }
+        }
+
+        drawLine(colors.secondary, Offset(0f, yOf(90f)), Offset(plotW, yOf(90f)), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+
+        drawText(measurer, startLabel, Offset(0f, bottom + 4.dp.toPx()), labelStyle)
+        val endWidth = measurer.measure(endLabel, labelStyle).size.width
+        drawText(measurer, endLabel, Offset(plotW - endWidth, bottom + 4.dp.toPx()), labelStyle)
+    }
 }
 
 /** Верх шкалы: не меньше [minimum], округлено вверх до кратного [step]. */

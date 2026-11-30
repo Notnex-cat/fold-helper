@@ -64,6 +64,9 @@ class BatteryUsage(
     val innerMah: Double,
     val coverMah: Double,
     val apps: List<AppUsage>,
+    /** Оценка системы: сколько осталось до разрядки и до полной зарядки, мс; -1 — оценки нет. */
+    val timeRemainingMs: Long = -1L,
+    val chargeRemainingMs: Long = -1L,
 ) {
     val deviceMah: Double get() = screenOnMah + screenOffMah
 }
@@ -225,6 +228,8 @@ object BatteryUsageReader {
         val deviceOn: Double,
         val deviceOff: Double,
         val uids: List<UidPower>,
+        val timeRemainingMs: Long,
+        val chargeRemainingMs: Long,
         /** id компонента → название: строка ресурса или имя из системы, если компонент незнакомый. */
         val componentLabels: (Int) -> String?,
     )
@@ -312,6 +317,12 @@ object BatteryUsageReader {
                 )
             }
             val labels = componentLabels(context, consumerClass)
+            // Оценок может не быть в этой версии системы или у запроса за отрезок
+            fun estimate(name: String): Long = try {
+                statsClass.getMethod(name).invoke(stats) as Long
+            } catch (e: NoSuchMethodException) {
+                -1L
+            }
             return Power(
                 startMs = statsClass.getMethod("getStatsStartTimestamp").invoke(stats) as Long,
                 percent = statsClass.getMethod("getDischargePercentage").invoke(stats) as Int,
@@ -320,6 +331,8 @@ object BatteryUsageReader {
                 deviceOn = device[0],
                 deviceOff = device[1],
                 uids = uids,
+                timeRemainingMs = estimate("getBatteryTimeRemainingMs"),
+                chargeRemainingMs = estimate("getChargeTimeRemainingMs"),
                 componentLabels = labels,
             )
         } finally {
@@ -538,6 +551,8 @@ object BatteryUsageReader {
             innerMah = innerMah,
             coverMah = maxOf(power.deviceOn - innerMah, 0.0),
             apps = apps,
+            timeRemainingMs = power.timeRemainingMs,
+            chargeRemainingMs = power.chargeRemainingMs,
         )
     }
 }

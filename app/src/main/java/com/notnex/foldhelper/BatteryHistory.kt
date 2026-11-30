@@ -64,11 +64,12 @@ private object BatteryHistoryReader {
 
     /**
      * [monoOffset] — разница монотонного времени системы и стенного по последней опоре: mono = wall + monoOffset;
-     * [cycleStart] — стенное время начала цикла (последней полной зарядки), стабильно в пределах цикла.
+     * [cycleStart] — стенное время начала цикла (последней полной зарядки), стабильно в пределах цикла;
+     * [unplugAt] и [unplugLevel] — когда и при каком уровне в последний раз отключили зарядку (-1, если в истории такого нет).
      */
     class Result(
         val items: Int, val fromMs: Long, val toMs: Long, val buckets: List<BatteryBucket>,
-        val monoOffset: Long, val cycleStart: Long,
+        val monoOffset: Long, val cycleStart: Long, val unplugAt: Long, val unplugLevel: Int,
     )
 
     private class Acc(var level: Int, var charging: Boolean) {
@@ -228,8 +229,25 @@ private object BatteryHistoryReader {
             }
         }
 
+        // Последний переход «на зарядке» → «не на зарядке»; через перезагрузку переходы не ищутся
+        var unplugAt = -1L
+        var unplugLevel = -1
+        for (seg in segments) {
+            for (i in 1 until seg.samples.size) {
+                val before = seg.samples[i - 1]
+                val after = seg.samples[i]
+                if (before.plugged && !after.plugged) {
+                    unplugAt = after.wall
+                    unplugLevel = after.level
+                }
+            }
+        }
+
         val buckets = acc.map { (start, a) -> BatteryBucket(start, a.level, a.charging, a.drop, a.on, a.off) }
-        return Result(items.size, firstWall, lastWall, buckets, monoOffset, if (statsStart > 0) statsStart else firstWall)
+        return Result(
+            items.size, firstWall, lastWall, buckets, monoOffset, if (statsStart > 0) statsStart else firstWall,
+            unplugAt, unplugLevel,
+        )
     }
 }
 
@@ -273,16 +291,23 @@ object BatteryHistoryStore {
         })
     }
 
-    /** Цикл заряда: [monoOffset] связывает стенное время с монотонным (mono = wall + monoOffset), [start] — начало цикла. */
-    class Cycle(val monoOffset: Long, val start: Long)
+    /**
+     * Цикл заряда: [monoOffset] связывает стенное время с монотонным (mono = wall + monoOffset), [start] — начало цикла,
+     * [unplugAt] и [unplugLevel] — последнее отключение зарядки (-1, если неизвестно).
+     */
+    class Cycle(val monoOffset: Long, val start: Long, val unplugAt: Long = -1L, val unplugLevel: Int = -1)
 
-    /** Цикл по последнему сбору; null, если сбор ещё не удался. Файл battery_cycle.csv: `monoOffset,cycleStart`. */
+    /** Цикл по последнему сбору; null, если сбор ещё не удался. Файл battery_cycle.csv: `monoOffset,cycleStart,unplugAt,unplugLevel`. */
     fun cycle(context: Context): Cycle? = synchronized(lock) {
         val file = File(context.filesDir, CYCLE_FILE)
         if (!file.exists()) return@synchronized null
         val p = file.readText().trim().split(',')
         try {
-            if (p.size == 2) Cycle(p[0].toLong(), p[1].toLong()) else null
+            when (p.size) {
+                2 -> Cycle(p[0].toLong(), p[1].toLong())
+                4 -> Cycle(p[0].toLong(), p[1].toLong(), p[2].toLong(), p[3].toInt())
+                else -> null
+            }
         } catch (e: NumberFormatException) {
             null
         }
@@ -331,7 +356,10 @@ object BatteryHistoryStore {
                 stored.headMap(oldest).clear()
                 if (history.buckets.isNotEmpty()) {
                     writeLocked(app, stored.values)
-                    writeAtomic(app.filesDir, CYCLE_FILE, "${history.monoOffset},${history.cycleStart}\n")
+                    writeAtomic(
+                        app.filesDir, CYCLE_FILE,
+                        "${history.monoOffset},${history.cycleStart},${history.unplugAt},${history.unplugLevel}\n",
+                    )
                 }
             }
             val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME

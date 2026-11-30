@@ -39,4 +39,6 @@ object Key {
     /** Из файла настроек: отключить и закрыть интернет, как только будет Shizuku и сами приложения. */
     const val RESTORE_DISABLE = "restore_disable"
     const val RESTORE_NET = "restore_net"
+    /** Режим сводки в разделе «Батарея»: 0 — дневное потребление, 1 — с момента последней зарядки. */
+    const val BATTERY_SUMMARY_MODE = "battery_summary_mode"
 }

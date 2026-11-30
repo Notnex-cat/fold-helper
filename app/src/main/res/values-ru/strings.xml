@@ -159,7 +159,6 @@
 
     <!-- Расход батареи -->
     <string name="section_battery_usage">Расход батареи</string>
-    <string name="battery_usage_note">По экранам и приложениям с последней зарядки</string>
     <string name="battery_usage_used">Использовано %1$s (%2$s)</string>
     <string name="battery_usage_percent">%1$d %%</string>
     <string name="battery_unit_mah">%1$s мАч</string>
@@ -193,6 +192,15 @@
     <string name="battery_average">Сред.</string>
     <string name="battery_day_no_data">Нет данных за этот день</string>
     <string name="battery_history_empty">История копится с момента установки</string>
+    <string name="battery_remaining">Осталось: %1$s</string>
+    <string name="battery_until_full">До полной зарядки: %1$s</string>
+    <string name="battery_mode_daily">Дневное потребление</string>
+    <string name="battery_mode_since_charge">С момента последней зарядки</string>
+    <string name="battery_summary_used">Использование аккумулятора: %1$d %%</string>
+    <string name="battery_last_charge_level">Уровень последней зарядки: %1$d %%</string>
+    <string name="battery_charge_stopped">Зарядка остановлена %1$s назад</string>
+    <string name="battery_charging">Заряжается</string>
+    <string name="battery_view_details">Просмотреть сведения</string>
     <string name="battery_two_parts">%1$s · %2$s</string>
     <string name="battery_app_time">Время</string>
     <string name="battery_app_foreground">На экране</string>
