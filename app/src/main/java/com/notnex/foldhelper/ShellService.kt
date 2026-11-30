@@ -37,13 +37,18 @@ class ShellService : IShellService.Stub() {
     /**
      * Ставит APK поверх с обходом блокировки низкого targetSdk: обычный установщик приложение с targetSdk 22 не примет.
      * Поток идёт в stdin (-S размер), вывод команды уходит в лог. Результат — код выхода, 0 — успех.
+     * После успешной установки тот же sh запускает приложение заново: система убивает его при обновлении, а вместе с ним
+     * может погибнуть и эта служба, но дочерний sh от shell доживает. Вывод пишется в файл, а не в канал службы,
+     * чтобы обрыв канала не уронил команду.
      */
     override fun installApk(apk: ParcelFileDescriptor, size: Long): Int {
         apk.use { pfd ->
             require(size > 0 && pfd.statSize == size) { "Bad APK size" }
-            val process = ProcessBuilder(
-                "cmd", "package", "install", "-r", "--bypass-low-target-sdk-block", "-S", size.toString(),
-            ).redirectErrorStream(true).start()
+            // Запуск — через 2 с и в фоне: сразу после установки One UI сам открывает и закрывает обновлённое приложение,
+            // и одновременный запуск уводил задачу назад, к лаунчеру (проверено на Fold7)
+            val script = "cmd package install -r --bypass-low-target-sdk-block -S $size > $INSTALL_LOG 2>&1 && " +
+                "{ (sleep 2; am start -n $SELF_ACTIVITY) > /dev/null 2>&1 & }"
+            val process = ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
             // Вывод читается отдельно: иначе полный буфер остановил бы команду, пока мы ещё пишем в stdin
             val output = StringBuilder()
             val reader = thread(isDaemon = true) { output.append(process.inputStream.bufferedReader().readText()) }
@@ -59,7 +64,8 @@ class ShellService : IShellService.Stub() {
             }
             val code = process.waitFor()
             reader.join()
-            Log.i(TAG, "install: code=$code ${output.toString().trim()}")
+            val log = runCatching { java.io.File(INSTALL_LOG).readText() }.getOrDefault("")
+            Log.i(TAG, "install: code=$code ${(log + output).trim()}")
             return if (code == 0 && !copied) -1 else code
         }
     }
@@ -169,6 +175,8 @@ class ShellService : IShellService.Stub() {
     }
 
     private companion object {
+        private const val INSTALL_LOG = "/data/local/tmp/foldhelper-install.log"
+        private const val SELF_ACTIVITY = "com.notnex.foldhelper/.MainActivity"
         val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
         val ROOTS = listOf("/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb").map { File(it).canonicalPath }
     }
