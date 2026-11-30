@@ -102,6 +102,18 @@
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
+        <!-- Android/data и Android/obb в системных «Файлах» через Shizuku -->
+        <provider
+            android:name=".AndroidDataProvider"
+            android:authorities="${applicationId}.androiddata"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!--
             Ставит задачи после перезагрузки и обновления.
             exported + DUMP: послать broadcast может только система или adb.

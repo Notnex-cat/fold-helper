@@ -144,6 +144,7 @@ interface Actions {
     fun setRefreshRate(screen: String, max: Boolean, hz: Int)
     fun requestShizuku()
     fun openShizuku()
+    fun openAndroidData()
     fun setAutoLinks(on: Boolean)
     fun enableAllLinks()
     fun setNetBlocked(packageName: String, blocked: Boolean)
@@ -161,6 +162,7 @@ enum class Section(@StringRes val title: Int, val icon: Int, val tint: Long) {
     DISPLAY(R.string.section_display, R.drawable.ic_cat_display, 0xFF5AAE4B),
     STATUS_BAR(R.string.section_status_bar, R.drawable.ic_cat_statusbar, 0xFF8C6BF1),
     LINKS(R.string.section_links, R.drawable.ic_cat_links, 0xFFF29A38),
+    FILES(R.string.section_files, R.drawable.ic_cat_files, 0xFFD4A72C),
     NETWORK(R.string.section_network, R.drawable.ic_cat_network, 0xFFE5534B),
     APPS(R.string.section_apps, R.drawable.ic_cat_apps, 0xFF6E7B8B),
     BATTERY(R.string.section_battery, R.drawable.ic_cat_battery, 0xFF34B78F),
@@ -438,6 +440,8 @@ private fun summary(section: Section, state: UiState): String {
             state.autoLinks -> stringResource(R.string.summary_links_auto)
             else -> stringResource(R.string.shizuku_ready)
         }
+        Section.FILES ->
+            if (state.shizukuRunning) stringResource(R.string.android_data_title) else stringResource(R.string.shizuku_not_running)
         Section.NETWORK -> when {
             state.netBlocked.isEmpty() -> stringResource(R.string.summary_net_none)
             !state.shizukuRunning -> stringResource(R.string.summary_net_blocked_no_shizuku, state.netBlocked.size)
@@ -466,6 +470,7 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
         }
         Section.STATUS_BAR -> StatusBarSection(state, actions)
         Section.LINKS -> LinksSection(state, actions)
+        Section.FILES -> FilesSection(state, actions)
         // Рисуются в SectionPane, на LazyColumn
         Section.NETWORK, Section.APPS -> Unit
         Section.BATTERY -> BatterySection(state, refresh, actions)

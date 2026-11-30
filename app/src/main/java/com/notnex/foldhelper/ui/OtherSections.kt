@@ -146,6 +146,17 @@ internal fun LinksSection(state: UiState, actions: Actions) {
 }
 
 @Composable
+internal fun FilesSection(state: UiState, actions: Actions) {
+    OneCard {
+        ShizukuRow(state, actions)
+        RowDivider()
+        InfoRow(stringResource(R.string.android_data_title), stringResource(R.string.android_data_summary)) {
+            PillButton(stringResource(R.string.open), filled = true, onClick = actions::openAndroidData)
+        }
+    }
+}
+
+@Composable
 internal fun BatterySection(state: UiState, refresh: Int, actions: Actions) {
     val context = LocalContext.current.applicationContext
     var health by remember { mutableStateOf<BatteryHealth?>(null) }

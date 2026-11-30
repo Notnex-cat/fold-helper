@@ -1,12 +1,17 @@
 package com.notnex.foldhelper
 
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import java.io.File
+import java.io.IOException
 import java.lang.reflect.InvocationTargetException
+import java.nio.file.Files
 import kotlin.system.exitProcess
 
 /**
  * Работает в процессе Shizuku с правами shell. Умеет ровно это: pm (ссылки, включение и отключение приложений), dumpsys, cmd connectivity
  * и правила Samsung «Wi-Fi» и «мобильные данные» для одного приложения.
+ * Плюс файловые операции строго внутри Android/data и Android/obb (для [AndroidDataProvider]).
  */
 class ShellService : IShellService.Stub() {
 
@@ -61,4 +66,70 @@ class ShellService : IShellService.Stub() {
             process.waitFor()
             dump
         }
+
+    /**
+     * Каждый файловый метод сначала проверяет путь: канонический (после разбора ссылок и «..»)
+     * должен лежать в Android/data или Android/obb, иначе SecurityException.
+     */
+    private fun checked(path: String): File {
+        val file = File(path).canonicalFile
+        val inside = ROOTS.any { root -> file.path == root || file.path.startsWith("$root/") }
+        if (!inside) throw SecurityException("Path is outside Android/data and Android/obb")
+        return file
+    }
+
+    /** Сами каталоги Android/data и Android/obb нельзя ни создавать, ни удалять, ни переименовывать. */
+    private fun checkedBelowRoot(path: String): File {
+        val file = checked(path)
+        if (file.path in ROOTS) throw SecurityException("Root directories cannot be changed")
+        return file
+    }
+
+    private fun describe(file: File): String {
+        val directory = file.isDirectory
+        return "${if (directory) 'd' else 'f'}|${if (directory) 0 else file.length()}|${file.lastModified()}|${file.name}"
+    }
+
+    override fun listDir(path: String): List<String>? = checked(path).listFiles()?.map { describe(it) }
+
+    override fun stat(path: String): String? = checked(path).let { if (it.exists()) describe(it) else null }
+
+    override fun openFile(path: String, mode: String): ParcelFileDescriptor? {
+        val file = checked(path)
+        return try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
+        } catch (e: IOException) {
+            // Проверяемое исключение через binder уронило бы весь процесс службы
+            null
+        }
+    }
+
+    override fun createFile(path: String, directory: Boolean): Boolean {
+        val file = checkedBelowRoot(path)
+        return try {
+            if (file.exists()) false else if (directory) file.mkdir() else file.createNewFile()
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    override fun deletePath(path: String): Boolean = deleteTree(checkedBelowRoot(path))
+
+    override fun renamePath(from: String, to: String): Boolean {
+        val source = checkedBelowRoot(from)
+        val target = checkedBelowRoot(to)
+        return !target.exists() && source.renameTo(target)
+    }
+
+    /** Ссылки не разворачиваются: удаляется сама ссылка, а не то, на что она указывает. */
+    private fun deleteTree(file: File): Boolean {
+        if (!Files.isSymbolicLink(file.toPath()) && file.isDirectory) {
+            file.listFiles()?.forEach { deleteTree(it) }
+        }
+        return file.delete() || !file.exists()
+    }
+
+    private companion object {
+        val ROOTS = listOf("/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb").map { File(it).canonicalPath }
+    }
 }

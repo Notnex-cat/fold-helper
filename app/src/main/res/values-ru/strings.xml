@@ -7,6 +7,7 @@
     <string name="section_display">Дисплей</string>
     <string name="section_status_bar">Строка состояния</string>
     <string name="section_links">Ссылки в приложениях</string>
+    <string name="section_files">Файлы</string>
     <string name="section_network">Интернет приложениям</string>
     <string name="section_apps">Отключение приложений</string>
     <string name="section_battery">Аккумулятор</string>
@@ -240,4 +241,10 @@
     <string name="firewall_off">файрвол не включился</string>
     <string name="firewall_rejected">файрвол не принял правило</string>
     <string name="rule_not_saved">система не сохранила правило</string>
+
+    <!-- Файлы Android/data и Android/obb -->
+    <string name="android_data_title">Android/data и obb</string>
+    <string name="android_data_summary">Папки приложений в «Файлах» через Shizuku. В другом файловом менеджере можно добавить как папку (Fold Helper).</string>
+    <string name="files_open_failed">Не удалось открыть «Файлы»</string>
+    <string name="files_op_failed">Операция не удалась</string>
 </resources>

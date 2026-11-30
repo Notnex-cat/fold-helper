@@ -11,6 +11,7 @@
     <string name="section_display">Display</string>
     <string name="section_status_bar">Status bar</string>
     <string name="section_links">App links</string>
+    <string name="section_files">Files</string>
     <string name="section_network">App internet access</string>
     <string name="section_apps">Disable apps</string>
     <string name="section_battery">Battery</string>
@@ -246,4 +247,12 @@
     <string name="firewall_off">firewall didn\'t turn on</string>
     <string name="firewall_rejected">firewall rejected the rule</string>
     <string name="rule_not_saved">system didn\'t save the rule</string>
+
+    <!-- Файлы Android/data и Android/obb -->
+    <string name="android_data_title">Android/data and obb</string>
+    <string name="android_data_summary">Browse and edit app folders in the Files app via Shizuku. Other file managers can add it as a folder (Fold Helper).</string>
+    <string name="root_android_data" translatable="false">Android/data</string>
+    <string name="root_android_obb" translatable="false">Android/obb</string>
+    <string name="files_open_failed">Couldn\'t open the Files app</string>
+    <string name="files_op_failed">Operation failed</string>
 </resources>
