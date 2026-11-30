@@ -46,7 +46,6 @@ import com.notnex.foldhelper.TAG
 internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, period: String, onDismiss: () -> Unit) {
     val colors = LocalOneColors.current
     val activity = LocalContext.current
-    val share = if (usage.deviceMah > 0) (app.totalMah / usage.deviceMah * 100).toInt() else 0
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -66,7 +65,7 @@ internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, period: String, o
                         stringResource(
                             R.string.battery_two_parts,
                             mahText(app.totalMah),
-                            stringResource(R.string.battery_usage_percent, share),
+                            percentText(appShare(app, usage)),
                         ),
                         color = colors.secondary,
                         fontSize = 15.sp,

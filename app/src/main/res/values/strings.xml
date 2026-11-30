@@ -164,8 +164,12 @@
 
     <!-- Расход батареи -->
     <string name="section_battery_usage">Battery usage</string>
-    <string name="battery_usage_used">Used %1$s (%2$s)</string>
-    <string name="battery_usage_percent">%1$d %%</string>
+    <string name="battery_usage_percent">%1$d %%</string>
+    <string name="battery_usage_percent_decimal">%1$s %%</string>
+    <string name="battery_day_used_mah">Used %1$s</string>
+    <string name="battery_legend_level">Charge level</string>
+    <string name="battery_legend_charging">Charging</string>
+    <string name="battery_now_charging">⚡%1$d</string>
     <string name="battery_unit_mah">%1$s mAh</string>
     <string name="duration_h_m">%1$d h %2$d min</string>
     <string name="duration_h">%1$d h</string>
@@ -187,7 +191,7 @@
     <string name="battery_day_today">Today</string>
     <string name="battery_day_yesterday">Yesterday</string>
     <string name="battery_level_title">Battery level</string>
-    <string name="battery_day_usage">Daily usage: %1$d %%</string>
+    <string name="battery_day_usage">Daily usage: %1$d %%</string>
     <string name="battery_day_screen_on">Screen on: %1$s</string>
     <string name="battery_day_screen_off">Screen off: %1$s</string>
     <string name="battery_week_title">Usage by day</string>
@@ -201,8 +205,8 @@
     <string name="battery_until_full">Until full: %1$s</string>
     <string name="battery_mode_daily">Daily usage</string>
     <string name="battery_mode_since_charge">Since last charge</string>
-    <string name="battery_summary_used">Battery usage: %1$d %%</string>
-    <string name="battery_last_charge_level">Last charge level: %1$d %%</string>
+    <string name="battery_summary_used">Battery usage: %1$d %%</string>
+    <string name="battery_last_charge_level">Last charge level: %1$d %%</string>
     <string name="battery_charge_stopped">Charging stopped %1$s ago</string>
     <string name="battery_charging">Charging</string>
     <string name="battery_view_details">View details</string>

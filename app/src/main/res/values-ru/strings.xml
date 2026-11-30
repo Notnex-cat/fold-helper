@@ -159,8 +159,12 @@
 
     <!-- Расход батареи -->
     <string name="section_battery_usage">Расход батареи</string>
-    <string name="battery_usage_used">Использовано %1$s (%2$s)</string>
-    <string name="battery_usage_percent">%1$d %%</string>
+    <string name="battery_usage_percent">%1$d %%</string>
+    <string name="battery_usage_percent_decimal">%1$s %%</string>
+    <string name="battery_day_used_mah">Израсходовано %1$s</string>
+    <string name="battery_legend_level">Уровень заряда</string>
+    <string name="battery_legend_charging">Зарядка</string>
+    <string name="battery_now_charging">⚡%1$d</string>
     <string name="battery_unit_mah">%1$s мАч</string>
     <string name="duration_h_m">%1$d ч %2$d мин</string>
     <string name="duration_h">%1$d ч</string>
@@ -182,7 +186,7 @@
     <string name="battery_day_today">Сегодня</string>
     <string name="battery_day_yesterday">Вчера</string>
     <string name="battery_level_title">Уровень заряда</string>
-    <string name="battery_day_usage">Дневное потребление: %1$d %%</string>
+    <string name="battery_day_usage">Дневное потребление: %1$d %%</string>
     <string name="battery_day_screen_on">Экран включён: %1$s</string>
     <string name="battery_day_screen_off">Экран выключен: %1$s</string>
     <string name="battery_week_title">Расход по дням</string>
@@ -196,8 +200,8 @@
     <string name="battery_until_full">До полной зарядки: %1$s</string>
     <string name="battery_mode_daily">Дневное потребление</string>
     <string name="battery_mode_since_charge">С момента последней зарядки</string>
-    <string name="battery_summary_used">Использование аккумулятора: %1$d %%</string>
-    <string name="battery_last_charge_level">Уровень последней зарядки: %1$d %%</string>
+    <string name="battery_summary_used">Использование аккумулятора: %1$d %%</string>
+    <string name="battery_last_charge_level">Уровень последней зарядки: %1$d %%</string>
     <string name="battery_charge_stopped">Зарядка остановлена %1$s назад</string>
     <string name="battery_charging">Заряжается</string>
     <string name="battery_view_details">Просмотреть сведения</string>

@@ -397,7 +397,6 @@ private fun UsageSummary(usage: BatteryUsage, openDetails: () -> Unit, onApp: (A
         modifier = Modifier.fillMaxWidth().quietClick(openDetails).padding(horizontal = Gutter, vertical = 16.dp),
     )
     for (app in usage.apps.take(3)) {
-        val share = if (usage.deviceMah > 0) (app.totalMah / usage.deviceMah * 100).toInt() else 0
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { onApp(app, usage) }.padding(horizontal = Gutter, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -409,7 +408,7 @@ private fun UsageSummary(usage: BatteryUsage, openDetails: () -> Unit, onApp: (A
                 Text(appTimeText(app), color = colors.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.battery_usage_percent, share), color = colors.secondary, fontSize = 15.sp)
+            AppUsageValue(app, usage)
         }
     }
     Spacer(Modifier.height(10.dp))

@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.AppUsage
@@ -56,6 +57,7 @@ import com.notnex.foldhelper.BatteryAppDayStore
 import com.notnex.foldhelper.BatteryBucket
 import com.notnex.foldhelper.BatteryHistoryStore
 import com.notnex.foldhelper.BatteryUsage
+import com.notnex.foldhelper.BatteryUsageReader
 import com.notnex.foldhelper.BatteryUsageResult
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Shell
@@ -101,6 +103,7 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
     val synced = remember { intArrayOf(-1, -1) }
 
     // refresh растёт пачкой при возврате в приложение (например, из настроек доступа): ждём, пока он уляжется
+    var remaining by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(refresh, manual, daysAgo, window) {
         loading = true
         if (synced[0] != refresh || synced[1] != manual) {
@@ -112,6 +115,8 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                     BatteryHistoryStore.schedule(context)
                     BatteryHistoryStore.read(context)
                 }
+                // Оценка остатка для проекции на графике уровня есть только в запросе «с последней зарядки»
+                remaining = withContext(Dispatchers.IO) { BatteryUsageReader.load(context).usage?.timeRemainingMs ?: -1L }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -220,7 +225,7 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                         Spacer(Modifier.height(12.dp))
                         OneCard {
                             ChartTitle(stringResource(R.string.battery_level_title))
-                            ChartBox { LevelChart(days[selected]) }
+                            ChartBox { LevelChart(days[selected], loaded.usage, remaining) }
                         }
                     }
                     wide("#day_usage") {
@@ -228,6 +233,9 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                         OneCard {
                             DayUsageCard(
                                 days, selected, locale, window, ::windowAvailable, ::selectDay,
+                                usage = loaded.usage,
+                                caption = loaded.usage?.takeIf { window >= 0 }
+                                    ?.let { periodText(it, days[selected].date, window, locale, "d MMMM") },
                                 onWindow = { window = if (window == it) -1 else it },
                             )
                         }
@@ -247,10 +255,6 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                         }
                     }
                 } else {
-                    wide("#header") {
-                        Spacer(Modifier.height(12.dp))
-                        OneCard { UsageHeader(usage, periodText(usage, days[selected].date, window, locale, "d MMMM"), locale) }
-                    }
                     wide("#screens") {
                         Spacer(Modifier.height(12.dp))
                         OneCard { ScreensCard(usage) }
@@ -290,29 +294,6 @@ internal fun periodText(usage: BatteryUsage, date: LocalDate, window: Int, local
         R.string.battery_period_range,
         date.format(DateTimeFormatter.ofPattern("d MMM", locale)), at(start), at(start + WINDOW_HOURS * 3_600_000L),
     )
-}
-
-/** Подпись периода выбранного дня или окна и сколько за него израсходовано. */
-@Composable
-private fun UsageHeader(usage: BatteryUsage, caption: String, locale: Locale) {
-    val colors = LocalOneColors.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
-        Text(
-            caption,
-            color = colors.secondary,
-            fontSize = 13.sp,
-        )
-        Text(
-            stringResource(
-                R.string.battery_usage_used,
-                stringResource(R.string.battery_usage_percent, usage.dischargePercent),
-                mahText(usage.usedMah),
-            ),
-            color = colors.text,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
 }
 
 /** Внутренний экран, внешний экран и сон; без доступа к статистике использования — только экран и сон. */
@@ -368,12 +349,31 @@ internal fun appTimeText(app: AppUsage): String = when {
     else -> stringResource(R.string.battery_app_less_than_minute)
 }
 
+/** Доля приложения в расходе устройства, %. */
+internal fun appShare(app: AppUsage, usage: BatteryUsage): Double =
+    if (usage.deviceMah > 0) app.totalMah / usage.deviceMah * 100 else 0.0
+
+/** Процент с одним знаком после запятой по локали интерфейса: «16,4 %». */
+@Composable
+internal fun percentText(value: Double): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return stringResource(R.string.battery_usage_percent_decimal, String.format(locale, "%.1f", value))
+}
+
+/** Справа в строке приложения: доля крупно и под ней мелко мА·ч. */
+@Composable
+internal fun AppUsageValue(app: AppUsage, usage: BatteryUsage) {
+    val colors = LocalOneColors.current
+    Column(horizontalAlignment = Alignment.End) {
+        Text(percentText(appShare(app, usage)), color = colors.text, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1)
+        Text(mahText(app.totalMah), color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1)
+    }
+}
+
 /** Строка приложения; по нажатию открывается лист с подробностями. */
 @Composable
 private fun AppUsageRow(app: AppUsage, usage: BatteryUsage, onClick: () -> Unit) {
     val colors = LocalOneColors.current
-    val split = appTimeText(app)
-    val share = if (usage.deviceMah > 0) (app.totalMah / usage.deviceMah * 100).toInt() else 0
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Gutter, vertical = 12.dp),
@@ -382,23 +382,18 @@ private fun AppUsageRow(app: AppUsage, usage: BatteryUsage, onClick: () -> Unit)
         AppIcon(app.iconPackage)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(app.label, color = colors.text, fontSize = 17.sp, lineHeight = 22.sp)
-            Text(split, color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(app.label, color = colors.text, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(appTimeText(app), color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(mahText(app.totalMah), color = colors.text, fontSize = 17.sp, lineHeight = 22.sp)
-            Text(
-                stringResource(R.string.battery_usage_percent, share),
-                color = colors.secondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-            )
-        }
+        AppUsageValue(app, usage)
     }
 }
 
-/** Потребление за выбранный день: итог, время экрана, неделя и часы; [window] — выбранное окно по часам (-1 — нет). */
+/**
+ * Потребление за выбранный день: итог, время экрана, неделя и часы; [window] — выбранное окно по часам (-1 — нет).
+ * Процент берётся из [usage] (как в сводке и у Samsung), пока он не загружен — из корзин истории; [caption] — период окна.
+ */
 @Composable
 private fun DayUsageCard(
     days: List<DayHistory>,
@@ -407,14 +402,17 @@ private fun DayUsageCard(
     window: Int,
     windowAvailable: (Int) -> Boolean,
     onSelect: (Int) -> Unit,
+    usage: BatteryUsage?,
+    caption: String?,
     onWindow: (Int) -> Unit,
 ) {
     val colors = LocalOneColors.current
     val day = days[selected]
     if (day.hasData) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
+            if (caption != null) Text(caption, color = colors.secondary, fontSize = 13.sp)
             Text(
-                stringResource(R.string.battery_day_usage, day.drop),
+                stringResource(R.string.battery_day_usage, usage?.dischargePercent ?: day.drop),
                 color = colors.text,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -430,6 +428,14 @@ private fun DayUsageCard(
                 color = colors.secondary,
                 fontSize = 15.sp,
             )
+            if (usage != null) {
+                Text(
+                    stringResource(R.string.battery_day_used_mah, mahText(usage.usedMah)),
+                    color = colors.secondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
         RowDivider()
     }
