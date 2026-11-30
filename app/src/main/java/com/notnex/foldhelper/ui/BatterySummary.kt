@@ -184,7 +184,10 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
             prefs(context).edit().putInt(Key.BATTERY_SUMMARY_MODE, it).apply()
         }
         RowDivider()
-        if (mode == MODE_DAILY) DailyBody(daily, dailyAgo) { dailyAgo = it } else SinceBody(since, charge, remaining)
+        // Как у Samsung: нажатие по карточке открывает подробности, а столбики недели сами выбирают день
+        Column(Modifier.fillMaxWidth().clickable(onClick = openDetails)) {
+            if (mode == MODE_DAILY) DailyBody(daily, dailyAgo) { dailyAgo = it } else SinceBody(since, charge, remaining)
+        }
         RowDivider()
         ActionRow(stringResource(R.string.battery_view_details), onClick = openDetails)
     }

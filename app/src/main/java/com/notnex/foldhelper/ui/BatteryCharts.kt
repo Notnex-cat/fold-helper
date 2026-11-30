@@ -70,8 +70,9 @@ internal object BatteryPalette {
 
     /** Сегодняшний день в неделе. */
     val today: Color @Composable get() = MaterialTheme.colorScheme.tertiary
-    val level: Color @Composable get() = MaterialTheme.colorScheme.secondary
-    val charging: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+    val level: Color @Composable get() = MaterialTheme.colorScheme.primary
+    /** Зарядка — смысловой зелёный, как у Samsung: роли Material You бывают слишком близки к уровню. */
+    val charging: Color @Composable get() = Color(0xFF34B78F)
 
     /** Внутренний экран, внешний экран, сон. */
     val inner: Color @Composable get() = MaterialTheme.colorScheme.primary
