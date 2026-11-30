@@ -48,10 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.AppUsage
+import com.notnex.foldhelper.BatteryAppDayStore
 import com.notnex.foldhelper.BatteryBucket
 import com.notnex.foldhelper.BatteryHistoryStore
 import com.notnex.foldhelper.BatteryUsage
-import com.notnex.foldhelper.BatteryUsageReader
 import com.notnex.foldhelper.BatteryUsageResult
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Shell
@@ -63,11 +63,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val Gutter = 20.dp
 
-/** Подстраница «Расход батареи»: с последней зарядки по экранам Fold и по приложениям. */
+/** Подстраница «Расход батареи»: за выбранный день по экранам Fold и по приложениям. */
 @Composable
 internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: Int) {
     val activity = LocalContext.current
@@ -82,24 +83,31 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
     // Корзины истории заряда из хранилища и выбранный день: 0 — сегодня, 1 — вчера и так далее
     var history by remember { mutableStateOf<List<BatteryBucket>>(emptyList()) }
     var daysAgo by rememberSaveable { mutableIntStateOf(0) }
+    // refresh и manual, для которых история уже снята: при смене дня её заново снимать не нужно
+    val synced = remember { intArrayOf(-1, -1) }
 
     // refresh растёт пачкой при возврате в приложение (например, из настроек доступа): ждём, пока он уляжется
-    LaunchedEffect(refresh, manual) {
+    LaunchedEffect(refresh, manual, daysAgo) {
         loading = true
-        delay(250)
-        // История заряда копится для графиков; сбой не должен ломать остальной экран
-        try {
-            history = withContext(Dispatchers.IO) {
-                BatteryHistoryStore.collect(context)
-                BatteryHistoryStore.schedule(context)
-                BatteryHistoryStore.read(context)
+        if (synced[0] != refresh || synced[1] != manual) {
+            delay(250)
+            // История заряда и расход по суткам копятся для графиков; сбой не должен ломать остальной экран
+            try {
+                history = withContext(Dispatchers.IO) {
+                    BatteryHistoryStore.collect(context)
+                    BatteryHistoryStore.schedule(context)
+                    BatteryHistoryStore.read(context)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "battery history: collect failed", e)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "battery history: collect failed", e)
+            synced[0] = refresh
+            synced[1] = manual
         }
-        result = BatteryUsageReader.load(context)
+        val day = LocalDate.now(ZoneId.systemDefault()).minusDays(daysAgo.coerceIn(0, HISTORY_DAYS - 1).toLong())
+        result = BatteryAppDayStore.loadDay(context, day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         loading = false
     }
 
@@ -164,38 +172,45 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                         }
                     }
                 }
+                if (history.isEmpty()) {
+                    wide("#history_empty") {
+                        Spacer(Modifier.height(12.dp))
+                        OneCard { InfoRow(stringResource(R.string.battery_history_empty)) }
+                    }
+                } else {
+                    wide("#days") {
+                        Spacer(Modifier.height(12.dp))
+                        OneCard { DayPicker(days, selected, locale) { daysAgo = days.lastIndex - it } }
+                    }
+                    wide("#level") {
+                        Spacer(Modifier.height(12.dp))
+                        OneCard {
+                            ChartTitle(stringResource(R.string.battery_level_title))
+                            ChartBox { LevelChart(days[selected]) }
+                        }
+                    }
+                    wide("#day_usage") {
+                        Spacer(Modifier.height(12.dp))
+                        OneCard { DayUsageCard(days, selected, locale) { daysAgo = days.lastIndex - it } }
+                    }
+                }
                 val usage = loaded.usage
                 if (usage == null) {
                     wide("#unavailable") {
                         Spacer(Modifier.height(12.dp))
-                        OneCard { InfoRow(stringResource(R.string.battery_usage_unavailable), loaded.reason) }
-                    }
-                } else {
-                    if (history.isEmpty()) {
-                        wide("#history_empty") {
-                            Spacer(Modifier.height(12.dp))
-                            OneCard { InfoRow(stringResource(R.string.battery_history_empty)) }
-                        }
-                    } else {
-                        wide("#days") {
-                            Spacer(Modifier.height(12.dp))
-                            OneCard { DayPicker(days, selected, locale) { daysAgo = days.lastIndex - it } }
-                        }
-                        wide("#level") {
-                            Spacer(Modifier.height(12.dp))
-                            OneCard {
-                                ChartTitle(stringResource(R.string.battery_level_title))
-                                ChartBox { LevelChart(days[selected]) }
+                        OneCard {
+                            // Причины нет — запрос удался, но за этот день данных нет
+                            if (loaded.reason != null) {
+                                InfoRow(stringResource(R.string.battery_usage_unavailable), loaded.reason)
+                            } else {
+                                InfoRow(stringResource(R.string.battery_day_no_data))
                             }
                         }
-                        wide("#day_usage") {
-                            Spacer(Modifier.height(12.dp))
-                            OneCard { DayUsageCard(days, selected, locale) { daysAgo = days.lastIndex - it } }
-                        }
                     }
+                } else {
                     wide("#header") {
                         Spacer(Modifier.height(12.dp))
-                        OneCard { UsageHeader(usage) }
+                        OneCard { UsageHeader(usage, days[selected].date, locale) }
                     }
                     wide("#screens") {
                         Spacer(Modifier.height(12.dp))
@@ -219,13 +234,13 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
     }
 }
 
-/** «С последней зарядки · N ч назад» и сколько израсходовано. */
+/** Дата выбранного дня и сколько за него израсходовано. */
 @Composable
-private fun UsageHeader(usage: BatteryUsage) {
+private fun UsageHeader(usage: BatteryUsage, date: LocalDate, locale: Locale) {
     val colors = LocalOneColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
         Text(
-            stringResource(R.string.battery_usage_since, durationText(usage.nowMs - usage.startMs)),
+            date.format(DateTimeFormatter.ofPattern("d MMMM", locale)),
             color = colors.secondary,
             fontSize = 13.sp,
         )

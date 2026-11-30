@@ -12,6 +12,8 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
@@ -23,6 +25,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.TreeMap
+
+/** Записывает [text] в файл [name] каталога [dir] атомарно: во временный файл, затем переименование. */
+internal fun writeAtomic(dir: File, name: String, text: String) {
+    val temp = File(dir, "$name.tmp")
+    temp.writeText(text)
+    Files.move(temp.toPath(), File(dir, name).toPath(), StandardCopyOption.ATOMIC_MOVE)
+}
 
 /**
  * Полчаса истории: [level] — последний уровень заряда в корзине, [charging] — была ли зарядка,
@@ -53,7 +62,14 @@ private object BatteryHistoryReader {
     /** Записи между перезагрузками; время через промежуток выключения не начисляется. */
     private class Segment(val samples: ArrayList<Sample> = ArrayList())
 
-    class Result(val items: Int, val fromMs: Long, val toMs: Long, val buckets: List<BatteryBucket>)
+    /**
+     * [monoOffset] — разница монотонного времени системы и стенного по последней опоре: mono = wall + monoOffset;
+     * [cycleStart] — стенное время начала цикла (последней полной зарядки), стабильно в пределах цикла.
+     */
+    class Result(
+        val items: Int, val fromMs: Long, val toMs: Long, val buckets: List<BatteryBucket>,
+        val monoOffset: Long, val cycleStart: Long,
+    )
 
     private class Acc(var level: Int, var charging: Boolean) {
         var drop = 0
@@ -106,7 +122,9 @@ private object BatteryHistoryReader {
             ?: error("getBatteryUsageStats returned null")
 
         val items = ArrayList<Item>()
+        var statsStart = -1L
         try {
+            statsStart = statsClass.getMethod("getStatsStartTimestamp").invoke(stats) as Long
             val iterator = statsClass.getMethod("iterateBatteryStatsHistory").invoke(stats)
                 ?: error("iterateBatteryStatsHistory returned null")
             try {
@@ -128,18 +146,19 @@ private object BatteryHistoryReader {
         } finally {
             statsClass.getMethod("close").invoke(stats)
         }
-        return layout(items, constants, System.currentTimeMillis())
+        return layout(items, constants, System.currentTimeMillis(), statsStart)
     }
 
     /**
      * Записи переводятся в стенное время как в dumpsys: CURRENT_TIME и RESET задают опору (стенное и «uptime»),
      * остальные считаются от неё. До первой опоры и после перезагрузки записи пропускаются.
      */
-    private fun layout(items: List<Item>, c: Constants, now: Long): Result {
+    private fun layout(items: List<Item>, c: Constants, now: Long, statsStart: Long): Result {
         val segments = ArrayList<Segment>()
         var segment = Segment()
         var baseWall = -1L
         var baseElapsed = 0L
+        var monoOffset = 0L
         var open = false // последний отрезок ещё идёт (после выключения нет)
         var firstWall = -1L
         var lastWall = -1L
@@ -156,6 +175,8 @@ private object BatteryHistoryReader {
                 c.cmdCurrentTime, c.cmdReset -> {
                     baseWall = item.currentTime
                     baseElapsed = item.time
+                    // Время записей — монотонное; опора связывает его со стенным
+                    monoOffset = item.time - item.currentTime
                 }
                 c.cmdUpdate -> {}
                 else -> continue
@@ -208,7 +229,7 @@ private object BatteryHistoryReader {
         }
 
         val buckets = acc.map { (start, a) -> BatteryBucket(start, a.level, a.charging, a.drop, a.on, a.off) }
-        return Result(items.size, firstWall, lastWall, buckets)
+        return Result(items.size, firstWall, lastWall, buckets, monoOffset, if (statsStart > 0) statsStart else firstWall)
     }
 }
 
@@ -219,10 +240,12 @@ private object BatteryHistoryReader {
  */
 object BatteryHistoryStore {
     private const val FILE = "battery_history.csv"
+    private const val CYCLE_FILE = "battery_cycle.csv"
     private const val KEEP_DAYS = 8
     private const val PERIOD_MS = 6 * 3_600_000L
     private const val FLEX_MS = 2 * 3_600_000L
     private val lock = Any()
+    private val collectLock = Mutex()
 
     /** Прочитанные корзины, по возрастанию начала. Пустой список, если файла нет. */
     fun read(context: Context): List<BatteryBucket> = synchronized(lock) { readLocked(context).values.toList() }
@@ -245,20 +268,40 @@ object BatteryHistoryStore {
     }
 
     private fun writeLocked(context: Context, buckets: Collection<BatteryBucket>) {
-        val file = File(context.filesDir, FILE)
-        val temp = File(context.filesDir, "$FILE.tmp")
-        temp.writeText(buckets.joinToString("") {
+        writeAtomic(context.filesDir, FILE, buckets.joinToString("") {
             "${it.start},${it.level},${if (it.charging) 1 else 0},${it.drop},${it.screenOnMs},${it.screenOffMs}\n"
         })
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
     }
+
+    /** Цикл заряда: [monoOffset] связывает стенное время с монотонным (mono = wall + monoOffset), [start] — начало цикла. */
+    class Cycle(val monoOffset: Long, val start: Long)
+
+    /** Цикл по последнему сбору; null, если сбор ещё не удался. Файл battery_cycle.csv: `monoOffset,cycleStart`. */
+    fun cycle(context: Context): Cycle? = synchronized(lock) {
+        val file = File(context.filesDir, CYCLE_FILE)
+        if (!file.exists()) return@synchronized null
+        val p = file.readText().trim().split(',')
+        try {
+            if (p.size == 2) Cycle(p[0].toLong(), p[1].toLong()) else null
+        } catch (e: NumberFormatException) {
+            null
+        }
+    }
+
+    /** Монотонное время системы для стенного [wall]; null, если цикл ещё не известен. */
+    fun mono(context: Context, wall: Long): Long? = cycle(context)?.let { wall + it.monoOffset }
 
     /**
      * Снимает историю системы и сливает с сохранённой: корзины, которые история покрывает, заменяются,
      * первая корзина (история начинается в её середине) сливается максимумами, всё старше начала истории остаётся.
-     * Блокирующий; вызывать не из главного потока. Ошибки логируются, не бросаются.
+     * Затем сохраняет расход приложений по суткам ([BatteryAppDayStore.collectDays]).
+     * Долгий; вызывать не из главного потока. Ошибки логируются, не бросаются.
      */
-    fun collect(context: Context) {
+    suspend fun collect(context: Context) {
+        collectLock.withLock { collectLocked(context) }
+    }
+
+    private suspend fun collectLocked(context: Context) {
         val app = context.applicationContext
         if (app.checkSelfPermission(Manifest.permission.BATTERY_STATS) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "battery history: no BATTERY_STATS")
@@ -286,7 +329,10 @@ object BatteryHistoryStore {
                 }
                 val oldest = began - KEEP_DAYS * 24 * 3_600_000L
                 stored.headMap(oldest).clear()
-                if (history.buckets.isNotEmpty()) writeLocked(app, stored.values)
+                if (history.buckets.isNotEmpty()) {
+                    writeLocked(app, stored.values)
+                    writeAtomic(app.filesDir, CYCLE_FILE, "${history.monoOffset},${history.cycleStart}\n")
+                }
             }
             val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME
             fun wall(t: Long) = if (t < 0) "-" else Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(iso)
@@ -295,6 +341,8 @@ object BatteryHistoryStore {
                 "battery history: items=${history.items}, from=${wall(history.fromMs)}, to=${wall(history.toMs)}, " +
                     "buckets=${history.buckets.size}, took=${System.currentTimeMillis() - began}ms",
             )
+            // Без опоры времени (история пуста) расход по суткам запросить нельзя
+            if (history.buckets.isNotEmpty()) BatteryAppDayStore.collectDays(app, history.cycleStart)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

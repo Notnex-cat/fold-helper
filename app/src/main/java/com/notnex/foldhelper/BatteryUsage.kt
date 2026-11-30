@@ -95,8 +95,11 @@ object BatteryUsageReader {
     /** События читаются с запасом до начала периода: так известно, какой экран и какие окна были открыты в его начале. */
     private const val LOOKBACK_MS = 12 * 3_600_000L
 
-    /** Приложения, что съели меньше, в списке не нужны. */
-    private const val MIN_MAH = 0.05
+    /** Приложения, что съели меньше, в списке не нужны и не сохраняются. */
+    const val MIN_MAH = 1.0
+
+    /** UID, что съели меньше, не читаются вовсе (тысячи нулевых строк). */
+    private const val MIN_UID_MAH = 0.005
 
     /** UID до этого значения (внутри пользователя) — система, а не установленное приложение. */
     private const val FIRST_APP_UID = 10000
@@ -143,7 +146,12 @@ object BatteryUsageReader {
         }
     }
 
-    suspend fun load(context: Context): BatteryUsageResult = withContext(Dispatchers.IO) {
+    /**
+     * Расход с последней зарядки или, если заданы [from] и [to] (стенное время, мс), за отрезок:
+     * система считает его по монотонному времени, которое берётся из [BatteryHistoryStore.mono].
+     * Отрезок вне текущего цикла заряда система отдаёт пустым.
+     */
+    suspend fun load(context: Context, from: Long? = null, to: Long? = null): BatteryUsageResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val access = hasUsageAccess(app)
         if (app.checkSelfPermission(Manifest.permission.BATTERY_STATS) != PackageManager.PERMISSION_GRANTED) {
@@ -151,8 +159,19 @@ object BatteryUsageReader {
                 null, app.getString(R.string.battery_usage_no_permission, app.packageName), access,
             )
         }
+        var range: LongArray? = null
+        if (from != null && to != null) {
+            val monoFrom = BatteryHistoryStore.mono(app, from)
+            val monoTo = BatteryHistoryStore.mono(app, to)
+            if (monoFrom == null || monoTo == null) {
+                return@withContext BatteryUsageResult(
+                    null, app.getString(R.string.battery_usage_error, "no time anchor"), access,
+                )
+            }
+            range = longArrayOf(monoFrom, monoTo)
+        }
         val power = try {
-            readPower(app)
+            readPower(app, range)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -162,10 +181,10 @@ object BatteryUsageReader {
                 null, app.getString(R.string.battery_usage_error, cause.message ?: cause.javaClass.simpleName), access,
             )
         }
-        val now = System.currentTimeMillis()
+        val now = to ?: System.currentTimeMillis()
         val timeline = if (access) {
             try {
-                readTimeline(app, power.startMs, now)
+                readTimeline(app, from ?: power.startMs, now)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -215,7 +234,7 @@ object BatteryUsageReader {
      * считается суммой по компонентам: общий запрос ANY с состоянием экрана не включает сам экран (у UID теряется
      * вся подсветка), а у устройства в целом отдаёт 0.
      */
-    private fun readPower(context: Context): Power {
+    private fun readPower(context: Context, monoRange: LongArray?): Power {
         HiddenApiBypass.addHiddenApiExemptions("Landroid/os/")
         val int = Int::class.javaPrimitiveType!!
         val consumerClass = Class.forName("android.os.BatteryConsumer")
@@ -254,6 +273,10 @@ object BatteryUsageReader {
         }
         // Свежие данные, а не снимок возрастом до пяти минут
         builderClass.getMethod("setMaxStatsAgeMs", Long::class.javaPrimitiveType).invoke(builder, 0L)
+        if (monoRange != null) {
+            val long = Long::class.javaPrimitiveType
+            builderClass.getMethod("monotonicTimeRange", long, long).invoke(builder, monoRange[0], monoRange[1])
+        }
         val query = builderClass.getMethod("build").invoke(builder)
         val stats = managerClass.getMethod("getBatteryUsageStats", queryClass).invoke(manager, query)
             ?: error("getBatteryUsageStats returned null")
@@ -278,7 +301,7 @@ object BatteryUsageReader {
             val uids = (statsClass.getMethod("getUidBatteryConsumers").invoke(stats) as List<*>).mapNotNull { consumer ->
                 checkNotNull(consumer)
                 // Тысячи нулевых строк не читаем
-                if ((powerTotal.invoke(consumer) as Double) < MIN_MAH / 10) return@mapNotNull null
+                if ((powerTotal.invoke(consumer) as Double) < MIN_UID_MAH) return@mapNotNull null
                 val details = HashMap<Int, DoubleArray>()
                 val (on, off, background) = split(consumer, true, details)
                 UidPower(
