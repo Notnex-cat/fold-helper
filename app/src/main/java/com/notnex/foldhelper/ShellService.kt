@@ -44,10 +44,10 @@ class ShellService : IShellService.Stub() {
     override fun installApk(apk: ParcelFileDescriptor, size: Long): Int {
         apk.use { pfd ->
             require(size > 0 && pfd.statSize == size) { "Bad APK size" }
-            // Запуск — через 2 с и в фоне: сразу после установки One UI сам открывает и закрывает обновлённое приложение,
+            // Запуск — через 0,3 с и в фоне: сразу после установки One UI сам открывает и закрывает обновлённое приложение,
             // и одновременный запуск уводил задачу назад, к лаунчеру (проверено на Fold7)
             val script = "cmd package install -r --bypass-low-target-sdk-block -S $size > $INSTALL_LOG 2>&1 && " +
-                "{ (sleep 2; am start -n $SELF_ACTIVITY) > /dev/null 2>&1 & }"
+                "{ (sleep 0.3; am start -n $SELF_ACTIVITY) > /dev/null 2>&1 & }"
             val process = ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
             // Вывод читается отдельно: иначе полный буфер остановил бы команду, пока мы ещё пишем в stdin
             val output = StringBuilder()
