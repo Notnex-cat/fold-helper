@@ -7,15 +7,20 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -24,6 +29,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +43,7 @@ import com.notnex.foldhelper.TAG
 
 /** Лист с подробностями приложения: время, расход по состояниям и компонентам, переход к настройкам приложения. */
 @Composable
-internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, onDismiss: () -> Unit) {
+internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, period: String, onDismiss: () -> Unit) {
     val colors = LocalOneColors.current
     val activity = LocalContext.current
     val share = if (usage.deviceMah > 0) (app.totalMah / usage.deviceMah * 100).toInt() else 0
@@ -54,6 +61,7 @@ internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, onDismiss: () -> 
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(app.label, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, lineHeight = 26.sp)
+                    Text(period, color = colors.secondary, fontSize = 13.sp)
                     Text(
                         stringResource(
                             R.string.battery_two_parts,
@@ -69,9 +77,11 @@ internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, onDismiss: () -> 
             if (app.foregroundMs + app.backgroundMs + app.innerForegroundMs + app.coverForegroundMs > 0) {
                 SectionTitle(stringResource(R.string.battery_app_time))
                 OneCard {
-                    SheetRow(stringResource(R.string.battery_app_foreground), durationText(app.foregroundMs))
+                    SheetRow(stringResource(R.string.battery_app_total_time), durationText(app.foregroundMs + app.backgroundMs))
                     RowDivider()
-                    SheetRow(stringResource(R.string.battery_app_background), durationText(app.backgroundMs))
+                    SheetRow(stringResource(R.string.battery_app_screen_on_time), durationText(app.foregroundMs))
+                    RowDivider()
+                    SheetRow(stringResource(R.string.battery_app_bg_time), durationText(app.backgroundMs))
                     if (usage.screens != null) {
                         RowDivider()
                         SheetRow(stringResource(R.string.battery_usage_inner), durationText(app.innerForegroundMs))
@@ -108,6 +118,7 @@ internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, onDismiss: () -> 
                             } else {
                                 mahText(component.mah)
                             },
+                            dot = BatteryPalette.component(index),
                         )
                     }
                 }
@@ -133,11 +144,19 @@ internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, onDismiss: () -> 
     }
 }
 
-/** Название слева, значение справа; длинное значение переносится, название сжимается. */
+/** Название слева (с цветной точкой [dot], если задана), значение справа; длинное значение переносится, название сжимается. */
 @Composable
-private fun SheetRow(title: String, value: String) {
+private fun SheetRow(title: String, value: String, dot: Color? = null) {
     val colors = LocalOneColors.current
-    InfoRow(title) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(title, Modifier.weight(1f), color = colors.text, fontSize = 17.sp, lineHeight = 22.sp)
         Spacer(Modifier.width(12.dp))
         Text(value, color = colors.secondary, fontSize = 17.sp, lineHeight = 22.sp)
     }

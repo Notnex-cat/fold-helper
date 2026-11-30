@@ -170,8 +170,6 @@
     <string name="battery_usage_sleep">Сон</string>
     <string name="battery_usage_screen_on">Экран включён</string>
     <string name="battery_usage_apps">Приложения</string>
-    <string name="battery_usage_app_split">Внутр. %1$s · Внешн. %2$s · Сон %3$s мАч</string>
-    <string name="battery_usage_app_split_no_access">Экран %1$s · Сон %2$s мАч</string>
     <string name="battery_usage_estimate_note">Оценка по времени использования на каждом экране</string>
     <string name="battery_usage_access_title">Нужен доступ к данным об использовании</string>
     <string name="battery_usage_access_note">Разрешите его, чтобы разделить расход между внутренним и внешним экраном</string>
@@ -191,6 +189,8 @@
     <string name="battery_hours_title">Расход по часам</string>
     <string name="battery_average">Сред.</string>
     <string name="battery_day_no_data">Нет данных за этот день</string>
+    <string name="battery_period_no_data">Нет данных за этот период</string>
+    <string name="battery_period_range">%1$s, %2$s–%3$s</string>
     <string name="battery_history_empty">История копится с момента установки</string>
     <string name="battery_remaining">Осталось: %1$s</string>
     <string name="battery_until_full">До полной зарядки: %1$s</string>
@@ -203,7 +203,12 @@
     <string name="battery_view_details">Просмотреть сведения</string>
     <string name="battery_two_parts">%1$s · %2$s</string>
     <string name="battery_app_time">Время</string>
-    <string name="battery_app_foreground">На экране</string>
+    <string name="battery_app_total_time">Общее время использования</string>
+    <string name="battery_app_screen_on_time">Экран включён</string>
+    <string name="battery_app_bg_time">Фон</string>
+    <string name="battery_app_on_screen">На экране: %1$s</string>
+    <string name="battery_app_less_than_minute">Менее 1 минуты на экране</string>
+    <string name="battery_app_used_time">%1$s использования</string>
     <string name="battery_app_background">В фоне</string>
     <string name="battery_app_power">Расход</string>
     <string name="battery_app_components">Использование ресурсов</string>

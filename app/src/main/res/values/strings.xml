@@ -175,8 +175,6 @@
     <string name="battery_usage_sleep">Sleep</string>
     <string name="battery_usage_screen_on">Screen on</string>
     <string name="battery_usage_apps">Apps</string>
-    <string name="battery_usage_app_split">Inner %1$s · Cover %2$s · Sleep %3$s mAh</string>
-    <string name="battery_usage_app_split_no_access">Screen on %1$s · Sleep %2$s mAh</string>
     <string name="battery_usage_estimate_note">Estimated from usage time on each screen</string>
     <string name="battery_usage_access_title">Usage access needed</string>
     <string name="battery_usage_access_note">Allow it to split the battery use between the inner and cover screens</string>
@@ -196,6 +194,8 @@
     <string name="battery_hours_title">Usage by hour</string>
     <string name="battery_average">Avg.</string>
     <string name="battery_day_no_data">No data for this day</string>
+    <string name="battery_period_no_data">No data for this period</string>
+    <string name="battery_period_range">%1$s, %2$s–%3$s</string>
     <string name="battery_history_empty">History builds up from the moment of installation</string>
     <string name="battery_remaining">Remaining: %1$s</string>
     <string name="battery_until_full">Until full: %1$s</string>
@@ -208,7 +208,12 @@
     <string name="battery_view_details">View details</string>
     <string name="battery_two_parts">%1$s · %2$s</string>
     <string name="battery_app_time">Time</string>
-    <string name="battery_app_foreground">In foreground</string>
+    <string name="battery_app_total_time">Total usage time</string>
+    <string name="battery_app_screen_on_time">Screen on</string>
+    <string name="battery_app_bg_time">Background</string>
+    <string name="battery_app_on_screen">On screen: %1$s</string>
+    <string name="battery_app_less_than_minute">Less than 1 minute on screen</string>
+    <string name="battery_app_used_time">%1$s of use</string>
     <string name="battery_app_background">In background</string>
     <string name="battery_app_power">Power</string>
     <string name="battery_app_components">Resource use</string>

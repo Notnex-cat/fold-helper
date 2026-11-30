@@ -96,11 +96,13 @@ private fun readCharge(context: Context): ChargeState {
     )
 }
 
-private suspend fun loadDaily(context: Context): DailyData = withContext(Dispatchers.IO) {
+/** Неделя и расход за день, отстоящий от сегодня на [daysAgo]. */
+private suspend fun loadDaily(context: Context, daysAgo: Int): DailyData = withContext(Dispatchers.IO) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val days = historyDays(BatteryHistoryStore.read(context), today, zone)
-    DailyData(days, BatteryAppDayStore.loadDay(context, today.atStartOfDay(zone).toInstant().toEpochMilli()).usage)
+    val day = today.minusDays(daysAgo.coerceIn(0, HISTORY_DAYS - 1).toLong())
+    DailyData(days, BatteryAppDayStore.loadDay(context, day.atStartOfDay(zone).toInstant().toEpochMilli()).usage)
 }
 
 private suspend fun loadSince(context: Context): SinceData = withContext(Dispatchers.IO) {
@@ -145,10 +147,12 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
     var remaining by remember { mutableLongStateOf(-1L) }
     var daily by remember { mutableStateOf<DailyData?>(null) }
     var since by remember { mutableStateOf<SinceData?>(null) }
+    // День недельного графика: 0 — сегодня; не запоминается между открытиями
+    var dailyAgo by remember { mutableIntStateOf(0) }
     // refresh, для которого история уже снята: при смене режима её заново снимать не нужно
     val synced = remember { intArrayOf(-1) }
 
-    LaunchedEffect(refresh, mode) {
+    LaunchedEffect(refresh, mode, dailyAgo) {
         // refresh растёт пачкой при возврате в приложение: ждём, пока он уляжется
         if (synced[0] != refresh) delay(250)
         try {
@@ -161,7 +165,7 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
                 remaining = (if (state.plugged) base?.chargeRemainingMs else base?.timeRemainingMs) ?: -1L
                 synced[0] = refresh
             }
-            if (mode == MODE_DAILY) daily = loadDaily(context) else since = loadSince(context)
+            if (mode == MODE_DAILY) daily = loadDaily(context, dailyAgo) else since = loadSince(context)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -180,7 +184,7 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
             prefs(context).edit().putInt(Key.BATTERY_SUMMARY_MODE, it).apply()
         }
         RowDivider()
-        if (mode == MODE_DAILY) DailyBody(daily) else SinceBody(since, charge, remaining)
+        if (mode == MODE_DAILY) DailyBody(daily, dailyAgo) { dailyAgo = it } else SinceBody(since, charge, remaining)
         RowDivider()
         ActionRow(stringResource(R.string.battery_view_details), onClick = openDetails)
     }
@@ -190,6 +194,7 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
 @Composable
 private fun ChargeCard(charge: ChargeState?, remaining: Long) {
     val colors = LocalOneColors.current
+    val fill = if (charge?.plugged == true) BatteryPalette.charging else BatteryPalette.level
     OneCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -216,7 +221,7 @@ private fun ChargeCard(charge: ChargeState?, remaining: Long) {
             Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.field)) {
                 Box(
                     Modifier.fillMaxWidth(((charge?.level ?: 0).coerceIn(0, 100)) / 100f)
-                        .fillMaxHeight().clip(CircleShape).background(colors.accent),
+                        .fillMaxHeight().clip(CircleShape).background(fill),
                 )
             }
         }
@@ -271,7 +276,7 @@ private fun Loading(height: Dp) {
 }
 
 @Composable
-private fun DailyBody(data: DailyData?) {
+private fun DailyBody(data: DailyData?, daysAgo: Int, onDaysAgo: (Int) -> Unit) {
     if (data == null) {
         Loading(300.dp)
         return
@@ -279,7 +284,8 @@ private fun DailyBody(data: DailyData?) {
     val locale = LocalConfiguration.current.locales[0]
     if (data.days.any { it.hasData }) {
         Spacer(Modifier.height(16.dp))
-        ChartBox { WeekChart(data.days, data.days.lastIndex, locale) }
+        val last = data.days.lastIndex
+        ChartBox { WeekChart(data.days, (last - daysAgo).coerceIn(0, last), locale) { onDaysAgo(last - it) } }
     } else {
         InfoRow(stringResource(R.string.battery_history_empty))
     }
@@ -346,7 +352,10 @@ private fun UsageSummary(usage: BatteryUsage) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(app.iconPackage)
             Spacer(Modifier.width(16.dp))
-            Text(app.label, Modifier.weight(1f), color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(app.label, color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(appTimeText(app), color = colors.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.battery_usage_percent, share), color = colors.secondary, fontSize = 15.sp)
         }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -54,7 +56,46 @@ import kotlin.math.min
 internal const val HISTORY_DAYS = 7
 
 private const val SLOTS_PER_DAY = 48
-private val ChargingColor = Color(0xFF34B78F)
+
+/** Окно выбора по графику часов: два часа, 12 окон в сутках. */
+internal const val WINDOW_HOURS = 2
+
+/**
+ * Цвета экранов батареи: роли динамической схемы Material You (не одно primary, иначе при сером акценте всё
+ * чёрно-белое). Читаются в composable и передаются в Canvas значениями.
+ */
+internal object BatteryPalette {
+    /** Расход: столбик сверху primary, к низу бледнее ([fade]). */
+    val usage: Color @Composable get() = MaterialTheme.colorScheme.primary
+
+    /** Сегодняшний день в неделе. */
+    val today: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+    val level: Color @Composable get() = MaterialTheme.colorScheme.secondary
+    val charging: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+
+    /** Внутренний экран, внешний экран, сон. */
+    val inner: Color @Composable get() = MaterialTheme.colorScheme.primary
+    val cover: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+    val sleep: Color @Composable get() = MaterialTheme.colorScheme.secondary
+
+    /** Выбранный день (кружок) и подсветка выбранного часа. */
+    val selected: Color @Composable get() = MaterialTheme.colorScheme.primary
+    val onSelected: Color @Composable get() = MaterialTheme.colorScheme.onPrimary
+
+    /** Низ градиента столбика. */
+    fun fade(color: Color): Color = color.copy(alpha = color.alpha * 0.6f)
+
+    /** Точки компонентов в листе приложения: роли схемы по кругу. */
+    @Composable
+    fun component(index: Int): Color {
+        val scheme = MaterialTheme.colorScheme
+        val roles = listOf(
+            scheme.primary, scheme.tertiary, scheme.secondary,
+            scheme.primaryContainer, scheme.tertiaryContainer, scheme.secondaryContainer,
+        )
+        return roles[index % roles.size]
+    }
+}
 
 /** Полчаса суток по местному времени: 0..47. */
 private fun slotOf(bucket: BatteryBucket, zone: ZoneId): Int {
@@ -115,14 +156,14 @@ internal fun DayPicker(days: List<DayHistory>, selected: Int, locale: Locale, on
                     val chosen = index == selected
                     Box(
                         Modifier.size(36.dp).clip(CircleShape)
-                            .background(if (chosen) colors.accent else Color.Transparent)
+                            .background(if (chosen) BatteryPalette.selected else Color.Transparent)
                             .clickable(role = Role.Button) { onSelect(index) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             day.date.dayOfMonth.toString(),
                             color = when {
-                                chosen -> colors.background
+                                chosen -> BatteryPalette.onSelected
                                 day.hasData -> colors.text
                                 else -> colors.secondary
                             },
@@ -136,8 +177,8 @@ internal fun DayPicker(days: List<DayHistory>, selected: Int, locale: Locale, on
     }
 }
 
-/** Столбик графика; [empty] — данных нет, рисуется тонкая заглушка. */
-internal class Bar(val value: Float, val color: Color, val empty: Boolean = false)
+/** Столбик графика; [empty] — данных нет, рисуется тонкая заглушка. [color] — низ, [top] — верх вертикального градиента. */
+internal class Bar(val value: Float, val color: Color, val empty: Boolean = false, val top: Color = color)
 
 /** Пунктирная линия на уровне [value] с подписью справа. */
 internal class Guide(val value: Float, val label: String? = null)
@@ -160,6 +201,9 @@ internal fun BarChart(
     guides: List<Guide> = emptyList(),
     barFill: Float = 0.7f,
     height: Dp = 150.dp,
+    highlight: Int = -1,
+    highlightSpan: Int = 1,
+    highlightColor: Color = Color.Unspecified,
     onBarClick: ((Int) -> Unit)? = null,
 ) {
     val colors = LocalOneColors.current
@@ -198,15 +242,25 @@ internal fun BarChart(
         val slotW = plotW / bars.size
         val barW = slotW * barFill
         val minHeight = 2.dp.toPx()
-        val radius = CornerRadius(min(barW / 2f, 3.dp.toPx()))
+        val radius = CornerRadius(min(barW / 2f, 4.dp.toPx()))
+        // Подсветка выбранного столбика: полоса за ним на всю высоту графика
+        if (highlight in bars.indices) {
+            drawRoundRect(
+                color = highlightColor,
+                topLeft = Offset(highlight * slotW, top),
+                size = Size(slotW * min(highlightSpan, bars.size - highlight), plotH),
+                cornerRadius = CornerRadius(min(slotW / 2f, 4.dp.toPx())),
+            )
+        }
         bars.forEachIndexed { index, bar ->
             val barH = if (bar.empty) minHeight else max(plotH * (bar.value / maxValue).coerceIn(0f, 1f), minHeight)
-            drawRoundRect(
-                color = if (bar.empty) colors.field else bar.color,
-                topLeft = Offset(index * slotW + (slotW - barW) / 2f, bottom - barH),
-                size = Size(barW, barH),
-                cornerRadius = radius,
-            )
+            val y = bottom - barH
+            val topLeft = Offset(index * slotW + (slotW - barW) / 2f, y)
+            if (bar.empty) {
+                drawRoundRect(colors.field, topLeft, Size(barW, barH), radius)
+            } else {
+                drawRoundRect(Brush.verticalGradient(listOf(bar.top, bar.color), startY = y, endY = bottom), topLeft, Size(barW, barH), radius)
+            }
         }
 
         val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
@@ -231,10 +285,11 @@ internal fun BarChart(
 /** Уровень заряда по полчасам выбранного дня: зарядка зелёная, пунктир на 90 %. */
 @Composable
 internal fun LevelChart(day: DayHistory) {
-    val colors = LocalOneColors.current
+    val level = BatteryPalette.level
+    val charging = BatteryPalette.charging
     val bars = day.slots.map { bucket ->
-        if (bucket == null) Bar(0f, colors.accent, empty = true)
-        else Bar(bucket.level.toFloat(), if (bucket.charging) ChargingColor else colors.accent)
+        if (bucket == null) Bar(0f, level, empty = true)
+        else Bar(bucket.level.toFloat(), if (bucket.charging) charging else level)
     }
     BarChart(
         bars = bars,
@@ -249,12 +304,19 @@ internal fun LevelChart(day: DayHistory) {
 /** Расход по дням недели (без [onSelect] — только показ); выбранный день ярче остальных, пунктир — среднее по дням с данными, кроме сегодняшнего. */
 @Composable
 internal fun WeekChart(days: List<DayHistory>, selected: Int, locale: Locale, onSelect: ((Int) -> Unit)? = null) {
-    val colors = LocalOneColors.current
+    val usage = BatteryPalette.usage
+    val today = BatteryPalette.today
     val top = niceMax(days.maxOf { it.drop }, 10, 5)
     val past = days.dropLast(1).filter { it.hasData }
     BarChart(
         bars = days.mapIndexed { index, day ->
-            Bar(day.drop.toFloat(), colors.accent.copy(alpha = if (index == selected) 1f else 0.4f), empty = !day.hasData)
+            // Сегодня — другой цвет схемы; невыбранные дни приглушены
+            val base = if (index == days.lastIndex) today else usage
+            val alpha = if (index == selected) 1f else 0.45f
+            Bar(
+                day.drop.toFloat(), BatteryPalette.fade(base.copy(alpha = alpha)),
+                empty = !day.hasData, top = base.copy(alpha = alpha),
+            )
         },
         maxValue = top.toFloat(),
         yLabels = listOf(0f, top.toFloat()),
@@ -268,10 +330,13 @@ internal fun WeekChart(days: List<DayHistory>, selected: Int, locale: Locale, on
     )
 }
 
-/** Расход по часам выбранного дня. */
+/**
+ * Расход по часам выбранного дня. Выбор — окнами по [WINDOW_HOURS] часа: нажатие на столбик вызывает [onSelect] с
+ * номером окна (0..11), если оно [enabled]; [selectedWindow] (-1 — весь день) подсвечивается полосой в ширину окна.
+ */
 @Composable
-internal fun HoursChart(day: DayHistory) {
-    val colors = LocalOneColors.current
+internal fun HoursChart(day: DayHistory, selectedWindow: Int, enabled: (Int) -> Boolean, onSelect: (Int) -> Unit) {
+    val usage = BatteryPalette.usage
     val hours = (0 until 24).map { hour ->
         val a = day.slots[hour * 2]
         val b = day.slots[hour * 2 + 1]
@@ -279,11 +344,15 @@ internal fun HoursChart(day: DayHistory) {
     }
     val top = niceMax(hours.maxOf { it.first ?: 0 }, 4, 2)
     BarChart(
-        bars = hours.map { (drop, _) -> Bar((drop ?: 0).toFloat(), colors.accent, empty = drop == null) },
+        bars = hours.map { (drop, _) -> Bar((drop ?: 0).toFloat(), BatteryPalette.fade(usage), empty = drop == null, top = usage) },
         maxValue = top.toFloat(),
         yLabels = listOf(0f, top.toFloat()),
         xLabels = listOf(0, 6, 12, 18).map { it to it.toString() },
         barFill = 0.6f,
+        highlight = if (selectedWindow >= 0) selectedWindow * WINDOW_HOURS else -1,
+        highlightSpan = WINDOW_HOURS,
+        highlightColor = BatteryPalette.selected.copy(alpha = 0.25f),
+        onBarClick = { hour -> (hour / WINDOW_HOURS).let { if (enabled(it)) onSelect(it) } },
     )
 }
 
@@ -304,6 +373,7 @@ internal fun ChargeChart(
     height: Dp = 170.dp,
 ) {
     val colors = LocalOneColors.current
+    val line = BatteryPalette.level
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = colors.secondary, fontSize = 11.sp)
     Canvas(modifier.fillMaxWidth().height(height)) {
@@ -329,7 +399,7 @@ internal fun ChargeChart(
         if (points.isNotEmpty()) {
             val first = points.first()
             val last = points.last()
-            val line = Path().apply {
+            val path = Path().apply {
                 moveTo(xOf(first.first), yOf(first.second))
                 for ((time, level) in points.drop(1)) lineTo(xOf(time), yOf(level))
             }
@@ -339,8 +409,8 @@ internal fun ChargeChart(
                 lineTo(xOf(last.first), bottom)
                 close()
             }
-            drawPath(area, colors.accent.copy(alpha = 0.3f))
-            drawPath(line, colors.accent, style = Stroke(width = 2.dp.toPx()))
+            drawPath(area, line.copy(alpha = 0.3f))
+            drawPath(path, line, style = Stroke(width = 2.dp.toPx()))
             // Оценка: прямая от текущего уровня до нуля к моменту, который назвала система
             if (endMs > last.first) {
                 val fill = Path().apply {
@@ -353,9 +423,9 @@ internal fun ChargeChart(
                     moveTo(xOf(last.first), yOf(last.second))
                     lineTo(xOf(endMs), bottom)
                 }
-                drawPath(fill, colors.accent.copy(alpha = 0.1f))
+                drawPath(fill, line.copy(alpha = 0.1f))
                 drawPath(
-                    estimate, colors.accent.copy(alpha = 0.7f),
+                    estimate, line.copy(alpha = 0.7f),
                     style = Stroke(width = 2.dp.toPx(), pathEffect = dash),
                 )
             }

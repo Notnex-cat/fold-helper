@@ -55,6 +55,7 @@ object BatteryAppDayStore {
     private const val FILE = "battery_apps.csv"
     private const val KEEP_DAYS = 8
     private const val DEVICE = "#device"
+    private const val WINDOW_MS = 2 * 3_600_000L
     private val lock = Any()
 
     private fun readLocked(context: Context): TreeMap<Pair<Long, Long>, DayRecord> {
@@ -207,22 +208,34 @@ object BatteryAppDayStore {
      * компоненты — только из живой части. [BatteryUsageResult.usage] == null и причина null — данных за день нет.
      */
     suspend fun loadDay(context: Context, dayStart: Long): BatteryUsageResult {
-        val app = context.applicationContext
         val zone = ZoneId.systemDefault()
         val dayEnd = midnight(Instant.ofEpochMilli(dayStart).atZone(zone).toLocalDate().plusDays(1), zone)
+        return loadRange(context, dayStart, dayEnd, withStored = true)
+    }
+
+    /** Расход за двухчасовое окно с началом [windowStart]: только живой запрос, окно должно лежать в текущем цикле и не быть в будущем. */
+    suspend fun loadWindow(context: Context, windowStart: Long): BatteryUsageResult =
+        loadRange(context, windowStart, windowStart + WINDOW_MS, withStored = false)
+
+    /**
+     * Общая часть [loadDay] и [loadWindow]: отрезок [from, to). [withStored] — добавить сохранённое за сутки с началом
+     * в [from] из других циклов; для отрезка меньше суток сохранённого нет.
+     */
+    private suspend fun loadRange(context: Context, from: Long, to: Long, withStored: Boolean): BatteryUsageResult {
+        val app = context.applicationContext
         val now = System.currentTimeMillis()
-        val end = minOf(dayEnd, now)
+        val end = minOf(to, now)
         val cycle = BatteryHistoryStore.cycle(app)
 
         var live: BatteryUsageResult? = null
-        if (cycle != null && dayEnd > cycle.start && dayStart < now) {
-            live = BatteryUsageReader.load(app, maxOf(dayStart, cycle.start), end)
+        if (cycle != null && to > cycle.start && from < now && (withStored || from >= cycle.start)) {
+            live = BatteryUsageReader.load(app, maxOf(from, cycle.start), end)
         }
         val liveUsage = live?.usage
         // Живой запрос не удался — вместо него берутся сохранённые данные того же цикла
         val liveFailed = live != null && liveUsage == null
-        val records = synchronized(lock) { readLocked(app) }.values.filter {
-            it.dayStart == dayStart && (cycle == null || it.cycleStart != cycle.start || liveFailed)
+        val records = if (!withStored) emptyList() else synchronized(lock) { readLocked(app) }.values.filter {
+            it.dayStart == from && (cycle == null || it.cycleStart != cycle.start || liveFailed)
         }
         val access = live?.usageAccess ?: BatteryUsageReader.hasUsageAccess(app)
         if (liveUsage == null && records.none { it.device != null }) {
@@ -323,7 +336,7 @@ object BatteryAppDayStore {
         // Ни расхода, ни приложений (например, сразу после зарядки) — для экрана то же, что отсутствие данных
         if (apps.isEmpty() && used <= 0.0 && percent == 0) return BatteryUsageResult(null, null, access)
         val usage = BatteryUsage(
-            startMs = dayStart,
+            startMs = from,
             nowMs = end,
             dischargePercent = percent,
             usedMah = used,

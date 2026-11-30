@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package com.notnex.foldhelper.ui
 
@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -61,9 +65,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 private val Gutter = 20.dp
@@ -83,11 +89,15 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
     // Корзины истории заряда из хранилища и выбранный день: 0 — сегодня, 1 — вчера и так далее
     var history by remember { mutableStateOf<List<BatteryBucket>>(emptyList()) }
     var daysAgo by rememberSaveable { mutableIntStateOf(0) }
+    // Выбранное двухчасовое окно выбранного дня (0..11), -1 — весь день; сбрасывается при смене дня
+    var window by rememberSaveable { mutableIntStateOf(-1) }
+    // Начало текущего цикла заряда: раньше него данных по окнам нет
+    var cycleStart by remember { mutableLongStateOf(Long.MAX_VALUE) }
     // refresh и manual, для которых история уже снята: при смене дня её заново снимать не нужно
     val synced = remember { intArrayOf(-1, -1) }
 
     // refresh растёт пачкой при возврате в приложение (например, из настроек доступа): ждём, пока он уляжется
-    LaunchedEffect(refresh, manual, daysAgo) {
+    LaunchedEffect(refresh, manual, daysAgo, window) {
         loading = true
         if (synced[0] != refresh || synced[1] != manual) {
             delay(250)
@@ -106,8 +116,14 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
             synced[0] = refresh
             synced[1] = manual
         }
+        cycleStart = BatteryHistoryStore.cycle(context)?.start ?: Long.MAX_VALUE
         val day = LocalDate.now(ZoneId.systemDefault()).minusDays(daysAgo.coerceIn(0, HISTORY_DAYS - 1).toLong())
-        result = BatteryAppDayStore.loadDay(context, day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        val dayStart = day.atStartOfDay(ZoneId.systemDefault())
+        result = if (window in 0 until 24 / WINDOW_HOURS) {
+            BatteryAppDayStore.loadWindow(context, dayStart.plusHours((window * WINDOW_HOURS).toLong()).toInstant().toEpochMilli())
+        } else {
+            BatteryAppDayStore.loadDay(context, dayStart.toInstant().toEpochMilli())
+        }
         loading = false
     }
 
@@ -141,6 +157,16 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
     val locale = LocalConfiguration.current.locales[0]
     val days = remember(history) { historyDays(history, LocalDate.now(zone), zone) }
     val selected = (days.lastIndex - daysAgo).coerceIn(0, days.lastIndex)
+    fun selectDay(index: Int) {
+        daysAgo = days.lastIndex - index
+        window = -1
+    }
+    val dayStart = days[selected].date.atStartOfDay(zone)
+    // Окно доступно, если оно начинается внутри текущего цикла и уже началось
+    fun windowAvailable(w: Int): Boolean {
+        val start = dayStart.plusHours((w * WINDOW_HOURS).toLong()).toInstant().toEpochMilli()
+        return start >= cycleStart && start < System.currentTimeMillis()
+    }
 
     val loaded = result
     PullToRefreshBox(
@@ -178,9 +204,13 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                         OneCard { InfoRow(stringResource(R.string.battery_history_empty)) }
                     }
                 } else {
-                    wide("#days") {
-                        Spacer(Modifier.height(12.dp))
-                        OneCard { DayPicker(days, selected, locale) { daysAgo = days.lastIndex - it } }
+                    // Выбор дня остаётся наверху при прокрутке; фон закрывает проходящие под ним карточки
+                    stickyHeader(key = "#days") {
+                        Box(Modifier.fillMaxWidth().background(LocalOneColors.current.background), contentAlignment = Alignment.TopCenter) {
+                            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
+                                OneCard { DayPicker(days, selected, locale, ::selectDay) }
+                            }
+                        }
                     }
                     wide("#level") {
                         Spacer(Modifier.height(12.dp))
@@ -191,7 +221,12 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                     }
                     wide("#day_usage") {
                         Spacer(Modifier.height(12.dp))
-                        OneCard { DayUsageCard(days, selected, locale) { daysAgo = days.lastIndex - it } }
+                        OneCard {
+                            DayUsageCard(
+                                days, selected, locale, window, ::windowAvailable, ::selectDay,
+                                onWindow = { window = if (window == it) -1 else it },
+                            )
+                        }
                     }
                 }
                 val usage = loaded.usage
@@ -203,14 +238,14 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
                             if (loaded.reason != null) {
                                 InfoRow(stringResource(R.string.battery_usage_unavailable), loaded.reason)
                             } else {
-                                InfoRow(stringResource(R.string.battery_day_no_data))
+                                InfoRow(stringResource(if (window >= 0) R.string.battery_period_no_data else R.string.battery_day_no_data))
                             }
                         }
                     }
                 } else {
                     wide("#header") {
                         Spacer(Modifier.height(12.dp))
-                        OneCard { UsageHeader(usage, days[selected].date, locale) }
+                        OneCard { UsageHeader(usage, periodText(usage, days[selected].date, window, locale, "d MMMM"), locale) }
                     }
                     wide("#screens") {
                         Spacer(Modifier.height(12.dp))
@@ -230,17 +265,36 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
         // Лист вне списка: прокрутка не должна его закрывать
         val sheetUsage = loaded?.usage
         val sheetApp = sheetUsage?.apps?.firstOrNull { it.key == opened }
-        if (sheetUsage != null && sheetApp != null) AppUsageSheet(sheetApp, sheetUsage) { opened = null }
+        if (sheetUsage != null && sheetApp != null) {
+            AppUsageSheet(sheetApp, sheetUsage, periodText(sheetUsage, days[selected].date, window, locale, "d MMM")) { opened = null }
+        }
     }
 }
 
-/** Дата выбранного дня и сколько за него израсходовано. */
+/**
+ * Период, за который собран [usage]: дата выбранного дня по шаблону [dayPattern] или, если выбрано окно [window]
+ * (-1 — день целиком), дата и часы окна («30 нояб., 14:00–16:00»).
+ */
 @Composable
-private fun UsageHeader(usage: BatteryUsage, date: LocalDate, locale: Locale) {
+internal fun periodText(usage: BatteryUsage, date: LocalDate, window: Int, locale: Locale, dayPattern: String): String {
+    if (window !in 0 until 24 / WINDOW_HOURS) return date.format(DateTimeFormatter.ofPattern(dayPattern, locale))
+    val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+    val zone = ZoneId.systemDefault()
+    fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).format(time)
+    val start = usage.startMs
+    return stringResource(
+        R.string.battery_period_range,
+        date.format(DateTimeFormatter.ofPattern("d MMM", locale)), at(start), at(start + WINDOW_HOURS * 3_600_000L),
+    )
+}
+
+/** Подпись периода выбранного дня или окна и сколько за него израсходовано. */
+@Composable
+private fun UsageHeader(usage: BatteryUsage, caption: String, locale: Locale) {
     val colors = LocalOneColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
         Text(
-            date.format(DateTimeFormatter.ofPattern("d MMMM", locale)),
+            caption,
             color = colors.secondary,
             fontSize = 13.sp,
         )
@@ -263,25 +317,27 @@ private fun ScreensCard(usage: BatteryUsage) {
     val screens = usage.screens
     if (screens != null) {
         val total = usage.innerMah + usage.coverMah + usage.screenOffMah
-        ScreenRow(stringResource(R.string.battery_usage_inner), durationText(screens.innerMs), usage.innerMah, total)
+        ScreenRow(stringResource(R.string.battery_usage_inner), durationText(screens.innerMs), usage.innerMah, total, BatteryPalette.inner)
         RowDivider()
-        ScreenRow(stringResource(R.string.battery_usage_cover), durationText(screens.coverMs), usage.coverMah, total)
+        ScreenRow(stringResource(R.string.battery_usage_cover), durationText(screens.coverMs), usage.coverMah, total, BatteryPalette.cover)
         RowDivider()
-        ScreenRow(stringResource(R.string.battery_usage_sleep), durationText(screens.offMs), usage.screenOffMah, total)
+        ScreenRow(stringResource(R.string.battery_usage_sleep), durationText(screens.offMs), usage.screenOffMah, total, BatteryPalette.sleep)
     } else {
         val total = usage.deviceMah
-        ScreenRow(stringResource(R.string.battery_usage_screen_on), null, usage.screenOnMah, total)
+        ScreenRow(stringResource(R.string.battery_usage_screen_on), null, usage.screenOnMah, total, BatteryPalette.inner)
         RowDivider()
-        ScreenRow(stringResource(R.string.battery_usage_sleep), null, usage.screenOffMah, total)
+        ScreenRow(stringResource(R.string.battery_usage_sleep), null, usage.screenOffMah, total, BatteryPalette.sleep)
     }
 }
 
-/** Название, время и расход, а под ними тонкая полоса доли от всех строк карточки. */
+/** Название с цветной точкой, время и расход, а под ними тонкая полоса доли от всех строк карточки того же цвета. */
 @Composable
-private fun ScreenRow(title: String, time: String?, mah: Double, total: Double) {
+private fun ScreenRow(title: String, time: String?, mah: Double, total: Double, color: Color) {
     val colors = LocalOneColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(10.dp))
             Text(title, Modifier.weight(1f), color = colors.text, fontSize = 17.sp)
             if (time != null) Text(time, color = colors.text, fontSize = 17.sp)
         }
@@ -290,21 +346,29 @@ private fun ScreenRow(title: String, time: String?, mah: Double, total: Double) 
         Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.field)) {
             Box(
                 Modifier.fillMaxWidth(if (total > 0) (mah / total).toFloat().coerceIn(0f, 1f) else 0f)
-                    .fillMaxHeight().clip(CircleShape).background(colors.accent),
+                    .fillMaxHeight().clip(CircleShape).background(color),
             )
         }
     }
+}
+
+/**
+ * Подзаголовок строки приложения: время на экране, если оно от минуты; иначе общее время использования
+ * (экран и фон), если оно от минуты; иначе «менее минуты на экране».
+ */
+@Composable
+internal fun appTimeText(app: AppUsage): String = when {
+    app.foregroundMs >= 60_000 -> stringResource(R.string.battery_app_on_screen, durationText(app.foregroundMs))
+    app.foregroundMs + app.backgroundMs >= 60_000 ->
+        stringResource(R.string.battery_app_used_time, durationText(app.foregroundMs + app.backgroundMs))
+    else -> stringResource(R.string.battery_app_less_than_minute)
 }
 
 /** Строка приложения; по нажатию открывается лист с подробностями. */
 @Composable
 private fun AppUsageRow(app: AppUsage, usage: BatteryUsage, onClick: () -> Unit) {
     val colors = LocalOneColors.current
-    val split = if (usage.screens != null) {
-        stringResource(R.string.battery_usage_app_split, plain(app.innerMah), plain(app.coverMah), plain(app.offMah))
-    } else {
-        stringResource(R.string.battery_usage_app_split_no_access, plain(app.onMah), plain(app.offMah))
-    }
+    val split = appTimeText(app)
     val share = if (usage.deviceMah > 0) (app.totalMah / usage.deviceMah * 100).toInt() else 0
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
@@ -330,9 +394,17 @@ private fun AppUsageRow(app: AppUsage, usage: BatteryUsage, onClick: () -> Unit)
     }
 }
 
-/** Потребление за выбранный день: итог, время экрана, неделя и часы. */
+/** Потребление за выбранный день: итог, время экрана, неделя и часы; [window] — выбранное окно по часам (-1 — нет). */
 @Composable
-private fun DayUsageCard(days: List<DayHistory>, selected: Int, locale: Locale, onSelect: (Int) -> Unit) {
+private fun DayUsageCard(
+    days: List<DayHistory>,
+    selected: Int,
+    locale: Locale,
+    window: Int,
+    windowAvailable: (Int) -> Boolean,
+    onSelect: (Int) -> Unit,
+    onWindow: (Int) -> Unit,
+) {
     val colors = LocalOneColors.current
     val day = days[selected]
     if (day.hasData) {
@@ -361,7 +433,7 @@ private fun DayUsageCard(days: List<DayHistory>, selected: Int, locale: Locale, 
     ChartBox { WeekChart(days, selected, locale, onSelect) }
     RowDivider()
     ChartTitle(stringResource(R.string.battery_hours_title))
-    ChartBox { HoursChart(day) }
+    ChartBox { HoursChart(day, window, windowAvailable, onWindow) }
 }
 
 /** Число мА·ч: без дробной части от 10, иначе с одним знаком. */
