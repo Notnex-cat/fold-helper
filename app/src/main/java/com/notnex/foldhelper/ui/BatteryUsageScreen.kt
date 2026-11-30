@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.AppUsage
+import com.notnex.foldhelper.BatteryHistoryStore
 import com.notnex.foldhelper.BatteryUsage
 import com.notnex.foldhelper.BatteryUsageReader
 import com.notnex.foldhelper.BatteryUsageResult
@@ -54,8 +55,10 @@ import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Shell
 import com.notnex.foldhelper.TAG
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private val Gutter = 20.dp
@@ -77,6 +80,17 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
     LaunchedEffect(refresh, manual) {
         loading = true
         delay(250)
+        // История заряда копится для графиков; сбой не должен ломать остальной экран
+        try {
+            withContext(Dispatchers.IO) {
+                BatteryHistoryStore.collect(context)
+                BatteryHistoryStore.schedule(context)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "battery history: collect failed", e)
+        }
         result = BatteryUsageReader.load(context)
         loading = false
     }

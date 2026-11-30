@@ -56,6 +56,10 @@
             android:name=".LinksJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".BatteryHistoryJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".GuardTileService"
@@ -118,7 +122,7 @@
         </provider>
 
         <!--
-            Ставит задачи после перезагрузки и обновления.
+            Ставит задачи после перезагрузки и обновления, а при подключении зарядки снимает историю заряда.
             exported + DUMP: послать broadcast может только система или adb.
         -->
         <receiver
@@ -128,6 +132,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
             </intent-filter>
         </receiver>
     </application>

@@ -9,6 +9,8 @@ const val TAG = "FoldHelper"
 const val JOB_GUARD = 1
 const val JOB_SCREEN = 2
 const val JOB_LINKS = 3
+const val JOB_BATTERY_HISTORY = 4
+const val JOB_BATTERY_HISTORY_NOW = 5
 
 const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 
