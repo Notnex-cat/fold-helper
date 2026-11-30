@@ -7,6 +7,7 @@ import android.os.BatteryManager
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.BatteryAppDayStore
 import com.notnex.foldhelper.BatteryBucket
 import com.notnex.foldhelper.BatteryHistoryStore
+import com.notnex.foldhelper.AppUsage
 import com.notnex.foldhelper.BatteryUsage
 import com.notnex.foldhelper.BatteryUsageReader
 import com.notnex.foldhelper.Key
@@ -149,6 +151,8 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
     var since by remember { mutableStateOf<SinceData?>(null) }
     // День недельного графика: 0 — сегодня; не запоминается между открытиями
     var dailyAgo by remember { mutableIntStateOf(0) }
+    // Приложение, чья статистика открыта в шторке
+    var sheet by remember { mutableStateOf<Pair<AppUsage, BatteryUsage>?>(null) }
     // refresh, для которого история уже снята: при смене режима её заново снимать не нужно
     val synced = remember { intArrayOf(-1) }
 
@@ -184,14 +188,30 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
             prefs(context).edit().putInt(Key.BATTERY_SUMMARY_MODE, it).apply()
         }
         RowDivider()
-        // Как у Samsung: нажатие по карточке открывает подробности, а столбики недели сами выбирают день
-        Column(Modifier.fillMaxWidth().clickable(onClick = openDetails)) {
-            if (mode == MODE_DAILY) DailyBody(daily, dailyAgo) { dailyAgo = it } else SinceBody(since, charge, remaining)
-        }
+        // Как у Samsung: верх карточки (график и «Использование аккумулятора») открывает подробности без подсветки,
+        // столбики недели выбирают день, а приложение открывает свою статистику
+        val onApp: (AppUsage, BatteryUsage) -> Unit = { app, usage -> sheet = app to usage }
+        if (mode == MODE_DAILY) DailyBody(daily, dailyAgo, openDetails, onApp) { dailyAgo = it }
+        else SinceBody(since, charge, remaining, openDetails, onApp)
         RowDivider()
         ActionRow(stringResource(R.string.battery_view_details), onClick = openDetails)
     }
+
+    sheet?.let { (app, usage) ->
+        val locale = LocalConfiguration.current.locales[0]
+        val period = if (mode == MODE_DAILY) {
+            LocalDate.now().minusDays(dailyAgo.toLong()).format(DateTimeFormatter.ofPattern("d MMMM", locale))
+        } else {
+            stringResource(R.string.battery_mode_since_charge)
+        }
+        AppUsageSheet(app, usage, period) { sheet = null }
+    }
 }
+
+/** Нажатие без подсветки: так у Samsung ведёт себя верх карточки сводки. */
+@Composable
+private fun Modifier.quietClick(onClick: () -> Unit): Modifier =
+    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 
 /** Заряд крупно, справа оценка остатка (на зарядке — до полной), ниже полоска уровня. */
 @Composable
@@ -279,24 +299,38 @@ private fun Loading(height: Dp) {
 }
 
 @Composable
-private fun DailyBody(data: DailyData?, daysAgo: Int, onDaysAgo: (Int) -> Unit) {
+private fun DailyBody(
+    data: DailyData?,
+    daysAgo: Int,
+    openDetails: () -> Unit,
+    onApp: (AppUsage, BatteryUsage) -> Unit,
+    onDaysAgo: (Int) -> Unit,
+) {
     if (data == null) {
         Loading(300.dp)
         return
     }
     val locale = LocalConfiguration.current.locales[0]
-    if (data.days.any { it.hasData }) {
-        Spacer(Modifier.height(16.dp))
-        val last = data.days.lastIndex
-        ChartBox { WeekChart(data.days, (last - daysAgo).coerceIn(0, last), locale) { onDaysAgo(last - it) } }
-    } else {
-        InfoRow(stringResource(R.string.battery_history_empty))
+    Column(Modifier.fillMaxWidth().quietClick(openDetails)) {
+        if (data.days.any { it.hasData }) {
+            Spacer(Modifier.height(16.dp))
+            val last = data.days.lastIndex
+            ChartBox { WeekChart(data.days, (last - daysAgo).coerceIn(0, last), locale) { onDaysAgo(last - it) } }
+        } else {
+            InfoRow(stringResource(R.string.battery_history_empty))
+        }
     }
-    data.usage?.let { UsageSummary(it) }
+    data.usage?.let { UsageSummary(it, openDetails, onApp) }
 }
 
 @Composable
-private fun SinceBody(data: SinceData?, charge: ChargeState?, remaining: Long) {
+private fun SinceBody(
+    data: SinceData?,
+    charge: ChargeState?,
+    remaining: Long,
+    openDetails: () -> Unit,
+    onApp: (AppUsage, BatteryUsage) -> Unit,
+) {
     if (data == null) {
         Loading(360.dp)
         return
@@ -307,6 +341,7 @@ private fun SinceBody(data: SinceData?, charge: ChargeState?, remaining: Long) {
         InfoRow(stringResource(R.string.battery_history_empty))
         return
     }
+    Column(Modifier.fillMaxWidth().quietClick(openDetails)) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
         if (data.unplugAt > 0 && data.unplugLevel >= 0) {
             Text(stringResource(R.string.battery_last_charge_level, data.unplugLevel), color = colors.text, fontSize = 17.sp)
@@ -335,12 +370,13 @@ private fun SinceBody(data: SinceData?, charge: ChargeState?, remaining: Long) {
             )
         }
     }
-    data.usage?.let { UsageSummary(it) }
+    }
+    data.usage?.let { UsageSummary(it, openDetails, onApp) }
 }
 
 /** «Использование аккумулятора: N %» и три самых прожорливых приложения. */
 @Composable
-private fun UsageSummary(usage: BatteryUsage) {
+private fun UsageSummary(usage: BatteryUsage, openDetails: () -> Unit, onApp: (AppUsage, BatteryUsage) -> Unit) {
     val colors = LocalOneColors.current
     RowDivider()
     Text(
@@ -348,11 +384,14 @@ private fun UsageSummary(usage: BatteryUsage) {
         color = colors.text,
         fontSize = 17.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = Gutter, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().quietClick(openDetails).padding(horizontal = Gutter, vertical = 16.dp),
     )
     for (app in usage.apps.take(3)) {
         val share = if (usage.deviceMah > 0) (app.totalMah / usage.deviceMah * 100).toInt() else 0
-        Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { onApp(app, usage) }.padding(horizontal = Gutter, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             AppIcon(app.iconPackage)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
