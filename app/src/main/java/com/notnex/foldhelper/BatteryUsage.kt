@@ -142,7 +142,14 @@ object BatteryUsageReader {
         } else {
             null
         }
-        BatteryUsageResult(assemble(app, power, timeline, now), null, access)
+        try {
+            BatteryUsageResult(assemble(app, power, timeline, now), null, access)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "battery usage: assemble failed", e)
+            BatteryUsageResult(null, app.getString(R.string.battery_usage_error, e.message ?: e.javaClass.simpleName), access)
+        }
     }
 
     // --- Мощность ---
@@ -345,7 +352,14 @@ object BatteryUsageReader {
         var appsOn = 0.0
         var innerTotal = 0.0
         val apps = groups.values.map { group ->
-            val packages = group.uids.flatMap { pm.getPackagesForUid(it)?.toList().orEmpty() }.distinct()
+            // Пакеты чужого пользователя (Защищённая папка) без INTERACT_ACROSS_USERS не отдаются: тот же appId ищется у себя
+            val packages = group.uids.flatMap { uid ->
+                try {
+                    pm.getPackagesForUid(uid % PER_USER_RANGE)?.toList().orEmpty()
+                } catch (e: SecurityException) {
+                    emptyList()
+                }
+            }.distinct()
             var innerFg = 0L
             var coverFg = 0L
             var bestPackage: String? = null
