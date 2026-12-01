@@ -18,8 +18,9 @@ interface IShellService {
 
     int setAppEnabled(String packageName, boolean enabled, int userId) = 6;
 
-    // Файлы Android/data и Android/obb. Запись списка: "d|размер|mtime|имя" или "f|размер|mtime|имя"
-    List<String> listDir(String path) = 7;
+    // Файлы Android/data и Android/obb. Запись списка: "d|размер|mtime|имя" или "f|размер|mtime|имя";
+    // список отдаётся страницами по имени (offset, limit), чтобы большая папка не превысила лимит транзакции
+    List<String> listDir(String path, int offset, int limit) = 7;
 
     String stat(String path) = 8;
 

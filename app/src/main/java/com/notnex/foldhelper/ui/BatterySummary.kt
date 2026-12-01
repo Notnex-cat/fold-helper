@@ -11,6 +11,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -219,18 +221,21 @@ private fun Modifier.quietClick(onClick: () -> Unit): Modifier =
     clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 
 /** Заряд крупно, справа оценка остатка (на зарядке — до полной), ниже полоска уровня. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChargeCard(charge: ChargeState?, remaining: Long) {
     val colors = LocalOneColors.current
     val fill = if (charge?.plugged == true) BatteryPalette.charging else BatteryPalette.level
     OneCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // Оценка остатка справа от заряда, а если рядом не помещается целиком — строкой ниже, а не обрезанной
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     if (charge != null && charge.level >= 0) stringResource(R.string.battery_usage_percent, charge.level) else "…",
                     color = colors.text,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.CenterVertically).padding(end = 12.dp),
                 )
                 if (charge != null && remaining > 0) {
                     Text(
@@ -241,7 +246,7 @@ private fun ChargeCard(charge: ChargeState?, remaining: Long) {
                         color = colors.secondary,
                         fontSize = 15.sp,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        modifier = Modifier.align(Alignment.CenterVertically),
                     )
                 }
             }

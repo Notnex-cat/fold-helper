@@ -54,7 +54,15 @@ class AndroidDataProvider : DocumentsProvider() {
         val cursor = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
         val path = pathOf(parentDocumentId)
         try {
-            val children = shell { it.listDir(path) }.orEmpty().mapNotNull { parse(it) }
+            val children = shell { service ->
+                val all = ArrayList<String>()
+                while (true) {
+                    val page = service.listDir(path, all.size, LIST_PAGE) ?: break
+                    all += page
+                    if (page.size < LIST_PAGE) break
+                }
+                all
+            }.mapNotNull { parse(it) }
                 .sortedWith(compareBy<Entry>({ !it.directory }, { it.name.lowercase() }))
             for (child in children) addRow(cursor, "$parentDocumentId/${child.name}", child)
         } catch (e: ShellUnavailable) {
@@ -176,6 +184,9 @@ class AndroidDataProvider : DocumentsProvider() {
 
     companion object {
         private const val BASE = "/storage/emulated/0/Android"
+
+        /** Записей за одну транзакцию binder: около 100 байт каждая, с запасом до лимита в 1 МБ. */
+        private const val LIST_PAGE = 500
 
         /** rootId (он же идентификатор корневого документа) → название. */
         private val ROOTS = linkedMapOf("data" to R.string.root_android_data, "obb" to R.string.root_android_obb)

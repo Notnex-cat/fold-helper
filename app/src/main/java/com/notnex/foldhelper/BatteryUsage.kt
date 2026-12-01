@@ -40,6 +40,15 @@ class AppUsage(
     val components: List<ComponentUsage>,
 ) {
     val totalMah: Double get() = onMah + offMah
+
+    /**
+     * Время на экране: по журналу UsageStats (внутренний + внешний), если он есть. Время процесса в состоянии
+     * FOREGROUND у batterystats с ним не сходится (бывает 0 при десятках минут на экране), поэтому оно — только запасное.
+     */
+    val screenMs: Long get() = (innerForegroundMs + coverForegroundMs).takeIf { it > 0 } ?: foregroundMs
+
+    /** Всё время использования: на экране и в фоне. */
+    val usedMs: Long get() = screenMs + backgroundMs
 }
 
 /** Расход одного компонента [id] у приложения: [mah] и время работы [durationMs] (0, если система его не ведёт). */
@@ -168,7 +177,7 @@ object BatteryUsageReader {
             val monoTo = BatteryHistoryStore.mono(app, to)
             if (monoFrom == null || monoTo == null) {
                 return@withContext BatteryUsageResult(
-                    null, app.getString(R.string.battery_usage_error, "no time anchor"), access,
+                    null, app.getString(R.string.battery_usage_no_anchor), access,
                 )
             }
             range = longArrayOf(monoFrom, monoTo)

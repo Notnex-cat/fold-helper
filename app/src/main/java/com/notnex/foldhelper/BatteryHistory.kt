@@ -320,9 +320,9 @@ object BatteryHistoryStore {
      * Снимает историю системы и сливает с сохранённой: корзины, которые история покрывает, заменяются,
      * первая корзина (история начинается в её середине) сливается максимумами, всё старше начала истории остаётся.
      * Затем сохраняет расход приложений по суткам ([BatteryAppDayStore.collectDays]).
-     * Долгий; вызывать не из главного потока. Ошибки логируются, не бросаются.
+     * Долгий: сам уходит в Dispatchers.IO, вызывать можно с любого потока. Ошибки логируются, не бросаются.
      */
-    suspend fun collect(context: Context) {
+    suspend fun collect(context: Context) = withContext(Dispatchers.IO) {
         collectLock.withLock { collectLocked(context) }
     }
 

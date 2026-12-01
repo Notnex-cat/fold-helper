@@ -73,12 +73,12 @@ internal fun AppUsageSheet(app: AppUsage, usage: BatteryUsage, period: String, o
                 }
             }
 
-            if (app.foregroundMs + app.backgroundMs + app.innerForegroundMs + app.coverForegroundMs > 0) {
+            if (app.usedMs > 0) {
                 SectionTitle(stringResource(R.string.battery_app_time))
                 OneCard {
-                    SheetRow(stringResource(R.string.battery_app_total_time), durationText(app.foregroundMs + app.backgroundMs))
+                    SheetRow(stringResource(R.string.battery_app_total_time), durationText(app.usedMs))
                     RowDivider()
-                    SheetRow(stringResource(R.string.battery_app_screen_on_time), durationText(app.foregroundMs))
+                    SheetRow(stringResource(R.string.battery_app_screen_on_time), durationText(app.screenMs))
                     RowDivider()
                     SheetRow(stringResource(R.string.battery_app_bg_time), durationText(app.backgroundMs))
                     if (usage.screens != null) {

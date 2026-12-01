@@ -181,6 +181,7 @@
     <string name="battery_usage_unavailable">Статистика батареи недоступна</string>
     <string name="battery_usage_no_permission">Нет доступа к статистике батареи. Выполните с компьютера: adb shell pm grant %1$s android.permission.BATTERY_STATS</string>
     <string name="battery_usage_error">Не удалось прочитать статистику батареи: %1$s</string>
+    <string name="battery_usage_no_anchor">Истории заряда пока нет: откройте экран ещё раз через минуту</string>
     <string name="battery_usage_system">Система Android</string>
     <string name="battery_usage_unknown">Приложение (UID %1$d)</string>
     <string name="battery_day_today">Сегодня</string>

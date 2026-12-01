@@ -156,8 +156,12 @@ internal fun BatteryUsageSection(modifier: Modifier, state: UiState, refresh: In
             try {
                 activity.startActivity(Intent(page).setData(Uri.parse("package:${context.packageName}")))
             } catch (e: ActivityNotFoundException) {
-                // Не на всех прошивках страница принимает пакет
-                activity.startActivity(page)
+                // Не на всех прошивках страница принимает пакет; нет и общей — сказать, а не упасть
+                try {
+                    activity.startActivity(page)
+                } catch (missing: ActivityNotFoundException) {
+                    grantError = failedText
+                }
             }
         }
     }
@@ -343,9 +347,8 @@ private fun ScreenRow(title: String, time: String?, mah: Double, total: Double, 
  */
 @Composable
 internal fun appTimeText(app: AppUsage): String = when {
-    app.foregroundMs >= 60_000 -> stringResource(R.string.battery_app_on_screen, durationText(app.foregroundMs))
-    app.foregroundMs + app.backgroundMs >= 60_000 ->
-        stringResource(R.string.battery_app_used_time, durationText(app.foregroundMs + app.backgroundMs))
+    app.screenMs >= 60_000 -> stringResource(R.string.battery_app_on_screen, durationText(app.screenMs))
+    app.usedMs >= 60_000 -> stringResource(R.string.battery_app_used_time, durationText(app.usedMs))
     else -> stringResource(R.string.battery_app_less_than_minute)
 }
 
@@ -408,23 +411,32 @@ private fun DayUsageCard(
 ) {
     val colors = LocalOneColors.current
     val day = days[selected]
+    // С выбранным окном время экрана и расход по истории — за полчаса этого окна, а не за весь день
+    val windowSlots = if (window in 0 until 24 / WINDOW_HOURS) {
+        day.slots.subList(window * WINDOW_HOURS * 2, (window + 1) * WINDOW_HOURS * 2).filterNotNull()
+    } else {
+        null
+    }
+    val drop = windowSlots?.sumOf { it.drop } ?: day.drop
+    val screenOnMs = windowSlots?.sumOf { it.screenOnMs } ?: day.screenOnMs
+    val screenOffMs = windowSlots?.sumOf { it.screenOffMs } ?: day.screenOffMs
     if (day.hasData) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
             if (caption != null) Text(caption, color = colors.secondary, fontSize = 13.sp)
             Text(
-                stringResource(R.string.battery_day_usage, usage?.dischargePercent ?: day.drop),
+                stringResource(R.string.battery_day_usage, usage?.dischargePercent ?: drop),
                 color = colors.text,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                stringResource(R.string.battery_day_screen_on, durationText(day.screenOnMs)),
+                stringResource(R.string.battery_day_screen_on, durationText(screenOnMs)),
                 color = colors.secondary,
                 fontSize = 15.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                stringResource(R.string.battery_day_screen_off, durationText(day.screenOffMs)),
+                stringResource(R.string.battery_day_screen_off, durationText(screenOffMs)),
                 color = colors.secondary,
                 fontSize = 15.sp,
             )

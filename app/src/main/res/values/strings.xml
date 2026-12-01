@@ -186,6 +186,7 @@
     <string name="battery_usage_unavailable">Battery statistics unavailable</string>
     <string name="battery_usage_no_permission">No access to battery statistics. Run from a PC: adb shell pm grant %1$s android.permission.BATTERY_STATS</string>
     <string name="battery_usage_error">Couldn\'t read battery statistics: %1$s</string>
+    <string name="battery_usage_no_anchor">No battery history yet: open this screen again in a minute</string>
     <string name="battery_usage_system">Android system</string>
     <string name="battery_usage_unknown">App (UID %1$d)</string>
     <string name="battery_day_today">Today</string>

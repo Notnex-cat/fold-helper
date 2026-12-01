@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -123,9 +124,17 @@ class ShellService : IShellService.Stub() {
         return file
     }
 
-    /** Сами каталоги Android/data и Android/obb нельзя ни создавать, ни удалять, ни переименовывать. */
+    /**
+     * Сами каталоги Android/data и Android/obb нельзя ни создавать, ни удалять, ни переименовывать.
+     * Ссылка в конце пути не разворачивается: проверяется канонический родитель, а меняется сама ссылка,
+     * иначе удаление ссылки снесло бы каталог, на который она указывает.
+     */
     private fun checkedBelowRoot(path: String): File {
-        val file = checked(path)
+        val raw = File(path)
+        val name = raw.name
+        if (name.isEmpty() || name == "." || name == "..") throw SecurityException("Bad file name")
+        val parent = checked(raw.parentFile?.path ?: throw SecurityException("No parent directory"))
+        val file = File(parent, name)
         if (file.path in ROOTS) throw SecurityException("Root directories cannot be changed")
         return file
     }
@@ -135,7 +144,9 @@ class ShellService : IShellService.Stub() {
         return "${if (directory) 'd' else 'f'}|${if (directory) 0 else file.length()}|${file.lastModified()}|${file.name}"
     }
 
-    override fun listDir(path: String): List<String>? = checked(path).listFiles()?.map { describe(it) }
+    /** Страница списка по имени: весь список большой папки (кеш на тысячи файлов) не влез бы в одну транзакцию binder. */
+    override fun listDir(path: String, offset: Int, limit: Int): List<String>? =
+        checked(path).listFiles()?.sortedBy { it.name }?.drop(offset.coerceAtLeast(0))?.take(limit.coerceIn(1, 1000))?.map { describe(it) }
 
     override fun stat(path: String): String? = checked(path).let { if (it.exists()) describe(it) else null }
 
@@ -171,7 +182,7 @@ class ShellService : IShellService.Stub() {
         if (!Files.isSymbolicLink(file.toPath()) && file.isDirectory) {
             file.listFiles()?.forEach { deleteTree(it) }
         }
-        return file.delete() || !file.exists()
+        return file.delete() || !Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
     }
 
     private companion object {

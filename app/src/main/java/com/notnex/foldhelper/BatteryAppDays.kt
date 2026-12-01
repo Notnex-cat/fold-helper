@@ -3,6 +3,8 @@ package com.notnex.foldhelper
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -210,12 +212,13 @@ object BatteryAppDayStore {
     suspend fun loadDay(context: Context, dayStart: Long): BatteryUsageResult {
         val zone = ZoneId.systemDefault()
         val dayEnd = midnight(Instant.ofEpochMilli(dayStart).atZone(zone).toLocalDate().plusDays(1), zone)
-        return loadRange(context, dayStart, dayEnd, withStored = true)
+        // Чтение файла и PackageManager — не на главном потоке, откуда зовёт экран
+        return withContext(Dispatchers.IO) { loadRange(context, dayStart, dayEnd, withStored = true) }
     }
 
     /** Расход за двухчасовое окно с началом [windowStart]: только живой запрос, окно должно лежать в текущем цикле и не быть в будущем. */
     suspend fun loadWindow(context: Context, windowStart: Long): BatteryUsageResult =
-        loadRange(context, windowStart, windowStart + WINDOW_MS, withStored = false)
+        withContext(Dispatchers.IO) { loadRange(context, windowStart, windowStart + WINDOW_MS, withStored = false) }
 
     /**
      * Общая часть [loadDay] и [loadWindow]: отрезок [from, to). [withStored] — добавить сохранённое за сутки с началом
