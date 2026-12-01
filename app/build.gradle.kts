@@ -15,8 +15,8 @@ android {
         // Ставится через adb install --bypass-low-target-sdk-block
         @Suppress("ExpiredTargetSdkVersion")
         targetSdk = 22
-        versionCode = 20
-        versionName = "4.5"
+        versionCode = 21
+        versionName = "4.6"
     }
 
     buildTypes {
@@ -39,9 +39,11 @@ android {
         includeInApk = false
     }
 
-    // Приложение только на русском: переводы библиотек на другие языки не нужны
+    // Английский (по умолчанию) и русский: переводы библиотек на другие языки не нужны
     androidResources {
         localeFilters += listOf("ru")
+        // Выбор языка приложения в настройках системы
+        generateLocaleConfig = true
     }
 
     buildFeatures {

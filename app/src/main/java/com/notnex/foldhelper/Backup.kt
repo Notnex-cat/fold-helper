@@ -31,7 +31,8 @@ object Backup {
     private fun portable(key: String): Boolean =
         key != Key.LAST_SCREEN && key != Key.LINKS_STATUS && key != Key.LINKS_SINCE &&
             key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED &&
-            !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_") && !key.startsWith("restore_")
+            !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_") && !key.startsWith("restore_") &&
+            (!key.startsWith("update_") || key == Key.UPDATE_CHECK)
 
     suspend fun export(context: Context): String = withContext(Dispatchers.IO) {
         val saved = JSONObject()

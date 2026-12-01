@@ -2,10 +2,12 @@
 
 package com.notnex.foldhelper.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,16 +62,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.notnex.foldhelper.Key
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.StatusIcons
+import com.notnex.foldhelper.prefs
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 
@@ -144,6 +150,7 @@ interface Actions {
     fun setRefreshRate(screen: String, max: Boolean, hz: Int)
     fun requestShizuku()
     fun openShizuku()
+    fun openAndroidData()
     fun setAutoLinks(on: Boolean)
     fun enableAllLinks()
     fun setNetBlocked(packageName: String, blocked: Boolean)
@@ -153,6 +160,11 @@ interface Actions {
     fun installShizuku()
     fun forgetRestore()
     fun addWidget()
+    fun setUpdateCheck(on: Boolean)
+    fun checkUpdates()
+    fun installUpdate()
+    fun dismissUpdate()
+    fun openUpdatePage()
 }
 
 /** Разделы главного экрана, как в настройках One UI. */
@@ -161,9 +173,15 @@ enum class Section(@StringRes val title: Int, val icon: Int, val tint: Long) {
     DISPLAY(R.string.section_display, R.drawable.ic_cat_display, 0xFF5AAE4B),
     STATUS_BAR(R.string.section_status_bar, R.drawable.ic_cat_statusbar, 0xFF8C6BF1),
     LINKS(R.string.section_links, R.drawable.ic_cat_links, 0xFFF29A38),
+    FILES(R.string.section_files, R.drawable.ic_cat_files, 0xFFD4A72C),
     NETWORK(R.string.section_network, R.drawable.ic_cat_network, 0xFFE5534B),
     APPS(R.string.section_apps, R.drawable.ic_cat_apps, 0xFF6E7B8B),
     BATTERY(R.string.section_battery, R.drawable.ic_cat_battery, 0xFF34B78F),
+
+    /** Подстраница раздела «Аккумулятор»: в списке разделов не показывается, назад ведёт в родителя. */
+    BATTERY_USAGE(R.string.section_battery_usage, R.drawable.ic_cat_battery, 0xFF34B78F);
+
+    val parent: Section? get() = if (this == BATTERY_USAGE) BATTERY else null
 }
 
 /** С этой ширины список разделов и открытый раздел стоят рядом, как в настройках на внутреннем экране. */
@@ -184,6 +202,8 @@ fun MainScreen(state: UiState, refresh: Int, actions: Actions) {
 /** Два столбца: какой-то раздел открыт всегда. */
 @Composable
 private fun TwoPaneScreen(state: UiState, refresh: Int, actions: Actions, shown: Section, onOpen: (Section) -> Unit) {
+    // Подстраница закрывается назад в свой раздел
+    shown.parent?.let { parent -> BackHandler { onOpen(parent) } }
     ScreenScaffold(section = null, actions = actions) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Pane(Modifier.weight(0.42f)) { SectionList(state, shown, actions, onOpen) }
@@ -197,7 +217,7 @@ private fun TwoPaneScreen(state: UiState, refresh: Int, actions: Actions, shown:
                 },
                 label = "pane",
             ) { section ->
-                SectionPane(section, Modifier.fillMaxWidth(), state, refresh, actions)
+                SectionPane(section, Modifier.fillMaxWidth(), state, refresh, actions, onOpen)
             }
         }
     }
@@ -207,10 +227,14 @@ private fun TwoPaneScreen(state: UiState, refresh: Int, actions: Actions, shown:
  * Один столбец, переходы как в настройках One UI: раздел наезжает на список справа, а при жесте «назад»
  * уезжает за пальцем и открывает список под собой. [shown] — сколько раздела видно, от 0 до 1.
  * Если система не присылает ход жеста, раздел так же уезжает по его окончании.
+ * Подстраница (например, расход батареи) так же наезжает на свой раздел: у неё свой [subShown], а раздел под ней остаётся на месте.
  */
 @Composable
 private fun StackScreen(state: UiState, refresh: Int, actions: Actions, open: Section?, setOpen: (Section?) -> Unit) {
+    val base = open?.parent ?: open
+    val sub = open?.takeIf { it.parent != null }
     val shown = remember { Animatable(if (open != null) 1f else 0f) }
+    val subShown = remember { Animatable(if (sub != null) 1f else 0f) }
     val scope = rememberCoroutineScope()
     // Прокрутка и заголовок списка переживают заход в раздел, пока сам список не нарисован
     val listScroll = rememberScrollState()
@@ -223,16 +247,15 @@ private fun StackScreen(state: UiState, refresh: Int, actions: Actions, open: Se
         }
     }
 
-    PredictiveBackHandler(enabled = open != null) { events ->
-        try {
-            // Как в настройках: экран идёт за пальцем, но не уезжает целиком, пока жест не отпущен
-            events.collect { shown.snapTo(1f - 0.7f * it.progress) }
-            close()
-        } catch (e: CancellationException) {
-            scope.launch { shown.animateTo(1f, tween(200)) }
-            throw e
+    fun closeSub() {
+        scope.launch {
+            subShown.animateTo(0f, tween(260))
+            setOpen(base)
         }
     }
+
+    SlideBackHandler(enabled = open != null && sub == null, shown, scope, ::close)
+    SlideBackHandler(enabled = sub != null, subShown, scope, ::closeSub)
 
     // Полностью закрытый разделом список не рисуется; перерисовка на каждый кадр идёт только в graphicsLayer
     val listVisible by remember(open) { derivedStateOf { open == null || shown.value < 1f } }
@@ -256,25 +279,67 @@ private fun StackScreen(state: UiState, refresh: Int, actions: Actions, open: Se
                 }
             }
         }
-        if (open != null) {
+        if (base != null) {
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
-                        translationX = size.width * (1f - shown.value)
+                        // Под подстраницей раздел чуть сдвигается влево, как список под разделом
+                        translationX = size.width * (1f - shown.value) - 0.25f * size.width * subShown.value
                         if (shown.value < 1f) {
                             shape = RoundedCornerShape(28.dp)
                             clip = true
                         }
                     }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Color.Black, alpha = 0.45f * subShown.value)
+                    }
                     // Нажатия по пустому месту раздела не должны доходить до списка под ним
                     .pointerInput(Unit) {},
             ) {
-                key(open) {
-                    ScreenScaffold(section = open, actions = actions, onBack = ::close) {
-                        SectionPane(open, Modifier.fillMaxSize().padding(horizontal = 12.dp), state, refresh, actions)
+                key(base) {
+                    ScreenScaffold(section = base, actions = actions, onBack = ::close) {
+                        SectionPane(base, Modifier.fillMaxSize().padding(horizontal = 12.dp), state, refresh, actions) { section ->
+                            setOpen(section)
+                            scope.launch { subShown.animateTo(1f, tween(300)) }
+                        }
                     }
                 }
             }
+        }
+        if (sub != null) {
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        translationX = size.width * (1f - subShown.value)
+                        if (subShown.value < 1f) {
+                            shape = RoundedCornerShape(28.dp)
+                            clip = true
+                        }
+                    }
+                    .pointerInput(Unit) {},
+            ) {
+                key(sub) {
+                    ScreenScaffold(section = sub, actions = actions, onBack = ::closeSub) {
+                        SectionPane(sub, Modifier.fillMaxSize().padding(horizontal = 12.dp), state, refresh, actions) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Жест «назад»: экран идёт за пальцем ([shown] от 1 вниз), а по отпусканию [close] уводит его до конца. */
+@Composable
+private fun SlideBackHandler(enabled: Boolean, shown: Animatable<Float, AnimationVector1D>, scope: CoroutineScope, close: () -> Unit) {
+    PredictiveBackHandler(enabled = enabled) { events ->
+        try {
+            // Как в настройках: экран идёт за пальцем, но не уезжает целиком, пока жест не отпущен
+            events.collect { shown.snapTo(1f - 0.7f * it.progress) }
+            close()
+        } catch (e: CancellationException) {
+            scope.launch { shown.animateTo(1f, tween(200)) }
+            throw e
         }
     }
 }
@@ -344,11 +409,14 @@ private fun ScreenScaffold(
     }
 }
 
-/** Три точки справа вверху: экспорт и импорт настроек. */
+/** Три точки справа вверху: экспорт и импорт настроек, обновления. */
 @Composable
 private fun SettingsMenu(actions: Actions) {
     val colors = LocalOneColors.current
+    val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
+    // Перечитывается при каждом открытии меню: настройку мог поменять и импорт
+    val autoUpdates = remember(open) { prefs(context).getBoolean(Key.UPDATE_CHECK, true) }
     Box {
         Box(
             Modifier.size(48.dp).clip(CircleShape)
@@ -377,6 +445,21 @@ private fun SettingsMenu(actions: Actions) {
                     actions.importSettings()
                 },
             )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_check_updates), color = colors.text) },
+                onClick = {
+                    open = false
+                    actions.checkUpdates()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_auto_updates), color = colors.text) },
+                trailingIcon = { if (autoUpdates) Text("✓", color = colors.accent, fontWeight = FontWeight.Bold) },
+                onClick = {
+                    open = false
+                    actions.setUpdateCheck(!autoUpdates)
+                },
+            )
         }
     }
 }
@@ -395,24 +478,35 @@ private fun Pane(modifier: Modifier, scroll: ScrollState = rememberScrollState()
     }
 }
 
-/** Разделы со списками приложений — на LazyColumn, остальные — в обычной прокручиваемой колонке. */
+/** Разделы со списками приложений (и подстраницы с ними) — на LazyColumn, остальные — в обычной прокручиваемой колонке. */
 @Composable
-private fun SectionPane(section: Section, modifier: Modifier, state: UiState, refresh: Int, actions: Actions) {
+private fun SectionPane(
+    section: Section,
+    modifier: Modifier,
+    state: UiState,
+    refresh: Int,
+    actions: Actions,
+    openSection: (Section) -> Unit,
+) {
     when (section) {
         Section.NETWORK -> NetworkSection(modifier, state, actions)
         Section.APPS -> AppsSection(modifier, state, actions)
-        else -> Pane(modifier) { SectionContent(section, state, refresh, actions) }
+        Section.BATTERY_USAGE -> BatteryUsageSection(modifier, state, refresh)
+        else -> Pane(modifier) { SectionContent(section, state, refresh, actions, openSection) }
     }
 }
 
 @Composable
 private fun SectionList(state: UiState, selected: Section?, actions: Actions, onOpen: (Section) -> Unit) {
+    UpdateCard(state, actions)
     Permissions(state)
     RestoreCard(state, actions)
     OneCard {
-        Section.entries.forEachIndexed { index, section ->
+        // Открытая подстраница подсвечивает свой раздел
+        val current = selected?.parent ?: selected
+        Section.entries.filter { it.parent == null }.forEachIndexed { index, section ->
             if (index > 0) RowDivider()
-            CategoryRow(section, summary(section, state), section == selected) { onOpen(section) }
+            CategoryRow(section, summary(section, state), section == current) { onOpen(section) }
         }
     }
 }
@@ -438,6 +532,8 @@ private fun summary(section: Section, state: UiState): String {
             state.autoLinks -> stringResource(R.string.summary_links_auto)
             else -> stringResource(R.string.shizuku_ready)
         }
+        Section.FILES ->
+            if (state.shizukuRunning) stringResource(R.string.android_data_title) else stringResource(R.string.shizuku_not_running)
         Section.NETWORK -> when {
             state.netBlocked.isEmpty() -> stringResource(R.string.summary_net_none)
             !state.shizukuRunning -> stringResource(R.string.summary_net_blocked_no_shizuku, state.netBlocked.size)
@@ -453,11 +549,13 @@ private fun summary(section: Section, state: UiState): String {
         ).joinToString(separator)
         Section.BATTERY ->
             stringResource(if (state.passThrough) R.string.summary_battery_pass_through else R.string.summary_battery)
+        // В списке разделов не показывается
+        Section.BATTERY_USAGE -> ""
     }
 }
 
 @Composable
-private fun SectionContent(section: Section, state: UiState, refresh: Int, actions: Actions) {
+private fun SectionContent(section: Section, state: UiState, refresh: Int, actions: Actions, openSection: (Section) -> Unit) {
     when (section) {
         Section.GESTURES -> Gesture(state, actions)
         Section.DISPLAY -> {
@@ -466,8 +564,9 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
         }
         Section.STATUS_BAR -> StatusBarSection(state, actions)
         Section.LINKS -> LinksSection(state, actions)
+        Section.FILES -> FilesSection(state, actions)
         // Рисуются в SectionPane, на LazyColumn
-        Section.NETWORK, Section.APPS -> Unit
-        Section.BATTERY -> BatterySection(state, refresh, actions)
+        Section.NETWORK, Section.APPS, Section.BATTERY_USAGE -> Unit
+        Section.BATTERY -> BatterySection(state, refresh, actions, openSection)
     }
 }

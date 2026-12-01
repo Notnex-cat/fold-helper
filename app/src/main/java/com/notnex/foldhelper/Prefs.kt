@@ -9,6 +9,8 @@ const val TAG = "FoldHelper"
 const val JOB_GUARD = 1
 const val JOB_SCREEN = 2
 const val JOB_LINKS = 3
+const val JOB_BATTERY_HISTORY = 4
+const val JOB_BATTERY_HISTORY_NOW = 5
 
 const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 
@@ -37,4 +39,13 @@ object Key {
     /** Из файла настроек: отключить и закрыть интернет, как только будет Shizuku и сами приложения. */
     const val RESTORE_DISABLE = "restore_disable"
     const val RESTORE_NET = "restore_net"
+    /** Режим сводки в разделе «Батарея»: 0 — дневное потребление, 1 — с момента последней зарядки. */
+    const val BATTERY_SUMMARY_MODE = "battery_summary_mode"
+    /** Проверять обновления на GitHub при запуске (по умолчанию да). Единственный ключ update_*, который входит в экспорт. */
+    const val UPDATE_CHECK = "update_check"
+    /** Время последней удавшейся проверки и её ответ; не переносятся. */
+    const val UPDATE_LAST_CHECK = "update_last_check"
+    const val UPDATE_LAST_RELEASE = "update_last_release"
+    /** Версия, на которую нажали «Позже». */
+    const val UPDATE_DISMISSED = "update_dismissed"
 }

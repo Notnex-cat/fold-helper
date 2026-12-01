@@ -9,8 +9,13 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Проверка и загрузка обновлений с GitHub -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Ёмкость аккумулятора (ASOC) без Shizuku; выдаётся через adb -->
     <uses-permission android:name="android.permission.BATTERY_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Время на внутреннем и внешнем экране для расхода батареи; выдаётся в «Доступе к данным об использовании» -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
 
@@ -51,6 +56,10 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name=".LinksJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".BatteryHistoryJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
@@ -102,8 +111,20 @@
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
+        <!-- Android/data и Android/obb в системных «Файлах» через Shizuku -->
+        <provider
+            android:name=".AndroidDataProvider"
+            android:authorities="${applicationId}.androiddata"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!--
-            Ставит задачи после перезагрузки и обновления.
+            Ставит задачи после перезагрузки и обновления, а при подключении зарядки снимает историю заряда.
             exported + DUMP: послать broadcast может только система или adb.
         -->
         <receiver
@@ -113,6 +134,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
             </intent-filter>
         </receiver>
     </application>

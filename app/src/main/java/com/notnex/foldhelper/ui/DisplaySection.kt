@@ -58,7 +58,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val scaleFormat: DecimalFormat
-    get() = DecimalFormat("0.##", DecimalFormatSymbols(Locale.forLanguageTag("ru"))).apply { roundingMode = RoundingMode.HALF_UP }
+    get() = DecimalFormat("0.##", DecimalFormatSymbols(Locale.getDefault())).apply { roundingMode = RoundingMode.HALF_UP }
 
 @Composable
 internal fun scaleLabel(scale: Float): String =

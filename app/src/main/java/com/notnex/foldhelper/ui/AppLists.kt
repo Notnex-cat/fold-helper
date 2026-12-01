@@ -152,13 +152,13 @@ private fun FilterMenu(selected: AppFilter, onSelect: (AppFilter) -> Unit) {
 private val CardRadius = 26.dp
 
 /** Элемент списка на всю доступную ширину, но не шире 640dp, по центру. */
-private fun LazyListScope.wide(key: Any, content: @Composable () -> Unit) {
+internal fun LazyListScope.wide(key: Any, content: @Composable () -> Unit) {
     item(key = key) { Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { content() } }
 }
 
 /** Одна строка карточки: у первой скруглены верхние углы, у последней нижние. */
 @Composable
-private fun CardCell(top: Boolean, bottom: Boolean, divider: Boolean, content: @Composable () -> Unit) {
+internal fun CardCell(top: Boolean, bottom: Boolean, divider: Boolean, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(
         topStart = if (top) CardRadius else 0.dp,
         topEnd = if (top) CardRadius else 0.dp,
@@ -294,7 +294,7 @@ private fun AppListPane(
 private val iconCache = LruCache<String, ImageBitmap>(200)
 
 @Composable
-private fun AppIcon(packageName: String) {
+internal fun AppIcon(packageName: String) {
     val context = LocalContext.current.applicationContext
     val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
     var icon by remember(packageName) { mutableStateOf(iconCache.get(packageName)) }

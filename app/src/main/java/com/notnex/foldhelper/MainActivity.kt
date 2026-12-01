@@ -3,6 +3,7 @@ package com.notnex.foldhelper
 import android.app.PendingIntent
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -14,6 +15,8 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.net.Uri
+import android.provider.DocumentsContract.Document
+import android.provider.DocumentsContract.Root
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
@@ -102,6 +105,9 @@ class MainActivity : ComponentActivity(), Actions {
                 launch { Restore.running.drop(1).collect { reload() } }
             }
         }
+        // Раз в сутки (в остальное время — сохранённый ответ), только если проверка не выключена
+        val app = applicationContext
+        appScope.launch { Updates.autoCheck(app) }
         setContent {
             OneUiTheme {
                 val state = remember(refresh) { readState() }
@@ -152,6 +158,36 @@ class MainActivity : ComponentActivity(), Actions {
             startActivity(market)
         } catch (e: Exception) {
             startActivity(web)
+        }
+    }
+
+    override fun setUpdateCheck(on: Boolean) {
+        prefs(this).edit().putBoolean(Key.UPDATE_CHECK, on).apply()
+        if (on) appScope.launch { Updates.autoCheck(applicationContext) } else Updates.hide()
+    }
+
+    override fun checkUpdates() {
+        val app = applicationContext
+        appScope.launch {
+            when (Updates.checkManual(app)) {
+                null -> toast(app.getString(R.string.update_check_failed))
+                false -> toast(app.getString(R.string.update_up_to_date))
+                true -> Unit
+            }
+        }
+    }
+
+    override fun installUpdate() = Updates.install(this)
+
+    override fun dismissUpdate() = Updates.dismiss(this)
+
+    override fun openUpdatePage() {
+        val url = Updates.pageUrl()
+        try {
+            if (url == null) throw ActivityNotFoundException()
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            toast(getString(R.string.update_page_failed))
         }
     }
 
@@ -435,6 +471,23 @@ class MainActivity : ComponentActivity(), Actions {
     override fun openShizuku() {
         val launch = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
         if (launch == null) toast(getString(R.string.shizuku_not_installed)) else startActivity(launch)
+    }
+
+    /** Открывает корень Android/data в системных «Файлах»; запасной путь — сама папка. */
+    override fun openAndroidData() {
+        val attempts = listOf(
+            AndroidDataProvider.rootUri(this, "data") to Root.MIME_TYPE_ITEM,
+            AndroidDataProvider.documentUri(this, "data") to Document.MIME_TYPE_DIR,
+        )
+        for ((uri, type) in attempts) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                return
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "files: no activity for $uri")
+            }
+        }
+        toast(getString(R.string.files_open_failed))
     }
 
     override fun requestShizuku() {

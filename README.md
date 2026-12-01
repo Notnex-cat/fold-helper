@@ -4,12 +4,26 @@
 включает скорость сети в строке состояния, держит свои DPI, шрифт, яркость, автоповорот и частоту для каждого экрана.
 Заменяет плагины Good Lock NavStar и QuickStar в этих пунктах. Root не нужен.
 
-Проверено только на Z Fold7 (SM-F966B) с One UI 9 (Android 17). Интерфейс на русском.
+Проверено только на Z Fold7 (SM-F966B) с One UI 9 (Android 17). Интерфейс на английском и русском: язык можно выбрать в настройках Android отдельно от системного.
 
-**У приложения нет разрешения на доступ в интернет:** оно ничего никуда не отправляет и ничего не скачивает.
-Это видно в [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml).
+**В интернет приложение ходит только за обновлениями:** раз в сутки спрашивает у GitHub, нет ли новой версии, и по нажатию
+скачивает её отсюда же. Больше ничего никуда не отправляет. Проверка выключается в меню ⋮. Это видно в
+[`Update.kt`](app/src/main/java/com/notnex/foldhelper/Update.kt).
 
-<p align="center"><img src="docs/screenshot.jpg" alt="Экран Fold Helper" width="420"></p>
+<table>
+<tr>
+<td><img src="docs/screenshots/01-gestures.jpg" width="300"></td>
+<td><img src="docs/screenshots/08-battery.jpg" width="300"></td>
+<td><img src="docs/screenshots/09-usage.jpg" width="300"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/11-usage-apps.jpg" width="300"></td>
+<td><img src="docs/screenshots/12-app-sheet.jpg" width="300"></td>
+<td><img src="docs/screenshots/06-internet.jpg" width="300"></td>
+</tr>
+</table>
+
+Остальные разделы — в [`docs/screenshots`](docs/screenshots).
 
 ## Что умеет
 
@@ -27,12 +41,30 @@
 | Интернет приложениям | Закрывает выбранным приложениям, своим и системным, интернет полностью: Wi-Fi, мобильные данные, через VPN тоже. Два слоя через Shizuku: цепочка файрвола `OEM_DENY_3` (`cmd connectivity`) закрывает сразу, а правила Samsung `setFirewallRuleWifi` и `setFirewallRuleMobileData` система хранит и сама применяет при каждой загрузке, поэтому запрет остаётся после перезагрузки и без Shizuku. Ограничение Samsung: приложению, закрытому до последней перезагрузки, интернет вернётся только после следующей. Список запретов приложение сверяет с системой при каждом открытии, поэтому после переустановки Fold Helper переключатели показывают правду. Ядра системы (uid меньше 10000) и приложений с общим uid в списке нет | [`NetBlock.kt`](app/src/main/java/com/notnex/foldhelper/NetBlock.kt) |
 | Отключение системных приложений | То же, что `pm disable-user` с компьютера, только из приложения (нужен Shizuku). Поиск, иконки. Ядро Android, системный интерфейс, настройки, телефон, текущий лаунчер и клавиатура в список не попадают | [`AppDisable.kt`](app/src/main/java/com/notnex/foldhelper/AppDisable.kt) |
 | Экспорт и импорт настроек | Меню ⋮ на главном экране: файл JSON с настройками приложения (настройки экранов, переключатели), системными значениями, которыми оно управляет, отключёнными приложениями и запретами интернета. После сброса телефона импорт возвращает всё: отключение и запреты применятся сами, как только будет Shizuku, а для ещё не установленных приложений — после их установки | [`Backup.kt`](app/src/main/java/com/notnex/foldhelper/Backup.kt) |
-| Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете. Ёмкость — штатным `BatteryManager` (право `BATTERY_STATS`), циклы есть только в `dumpsys battery`, их читает Shizuku | [`Battery.kt`](app/src/main/java/com/notnex/foldhelper/Battery.kt) |
+| Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете. Ёмкость — штатным `BatteryManager` (право `BATTERY_STATS`), циклы есть только в `dumpsys battery`, их читает Shizuku. Сводка в разделе: заряд, сколько осталось, дневное потребление и самые прожорливые приложения | [`Battery.kt`](app/src/main/java/com/notnex/foldhelper/Battery.kt), [`ui/BatterySummary.kt`](app/src/main/java/com/notnex/foldhelper/ui/BatterySummary.kt) |
+| Расход батареи | Как экран батареи Samsung: по дням и двухчасовым окнам, график уровня с прогнозом, отдельно внутренний и внешний экран и сон, у каждого приложения время на экране и в фоне и расход по частям (процессор, экран, сеть, GPS). Данные системы (`BatteryUsageStats`, история `batterystats`) за текущий цикл зарядки, прошлые дни — свои снимки за 8 суток. Время на экранах — по журналу `UsageStats` | [`BatteryUsage.kt`](app/src/main/java/com/notnex/foldhelper/BatteryUsage.kt), [`BatteryHistory.kt`](app/src/main/java/com/notnex/foldhelper/BatteryHistory.kt), [`BatteryAppDays.kt`](app/src/main/java/com/notnex/foldhelper/BatteryAppDays.kt), [`ui/BatteryUsageScreen.kt`](app/src/main/java/com/notnex/foldhelper/ui/BatteryUsageScreen.kt) |
+| Android/data и obb в «Файлах» | Папки приложений открываются в системных «Файлах» и в любом файловом менеджере с SAF: просмотр, копирование, удаление, переименование. Работает через Shizuku (у `shell` к этим папкам есть доступ) | [`AndroidDataProvider.kt`](app/src/main/java/com/notnex/foldhelper/AndroidDataProvider.kt) |
+| Обновления | Раз в сутки проверяет последний релиз на GitHub, показывает список изменений; с Shizuku ставит обновление в одно касание (`cmd package install --bypass-low-target-sdk-block`) и само открывается после установки, без Shizuku открывает страницу релиза | [`Update.kt`](app/src/main/java/com/notnex/foldhelper/Update.kt) |
+| Язык интерфейса | Английский или русский, выбирается в настройках Android («Язык приложения») отдельно от системы. Английский — язык по умолчанию, русский в `values-ru` | [`app/build.gradle.kts`](app/build.gradle.kts), [`resources.properties`](app/src/main/res/resources.properties) |
 
 Постоянно работающих служб нет. Система будит приложение через JobScheduler только тогда, когда меняется
 нужная настройка, поэтому на батарею оно почти не влияет.
+История заряда для «Расхода батареи» снимается задачей раз в 6 часов и при подключении зарядки, это доли секунды.
 
 ## Что нового
+
+### 4.6
+
+- **Расход батареи как в настройках Samsung:** по дням и двухчасовым окнам, график заряда с прогнозом, отдельно
+  внутренний и внешний экран и сон. У каждого приложения время на экране и в фоне и расход по частям: процессор,
+  экран, сеть, GPS. История копится 8 дней.
+- **Сводка в «Аккумуляторе»:** заряд и сколько осталось, дневное потребление или с последней зарядки, три самых
+  прожорливых приложения.
+- **Android/data и obb в «Файлах»:** папки приложений открываются в системных «Файлах» и любом файловом менеджере
+  через Shizuku.
+- **Обновления из приложения:** раз в сутки проверяет GitHub, показывает, что нового, и с Shizuku ставит обновление
+  в одно касание, после чего приложение открывается само. Проверка выключается в меню ⋮.
+- **Английский интерфейс:** язык приложения выбирается отдельно от системы.
 
 ### 4.5
 
@@ -108,7 +140,7 @@
 
 ### Обновление с 4.2 и новее
 
-Поставьте поверх, разрешения сохранятся:
+С 4.6 обновления ставятся из самого приложения: карточка «Доступна версия» на главном экране, кнопка «Обновить» (нужен Shizuku). С 4.5 и старее — один раз поставить поверх, разрешения сохранятся:
 
 ```
 adb install -r --bypass-low-target-sdk-block FoldHelper.apk
@@ -139,9 +171,11 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 | `WRITE_SECURE_SETTINGS` (выдаётся через adb) | Жест слева, полоска внизу, скорость сети, значки строки состояния, скорость анимаций, DPI |
 | `WRITE_SETTINGS` (выдаётся при установке) | Яркость экрана, фон значка батареи, питание мимо аккумулятора |
 | `RECEIVE_BOOT_COMPLETED` | Снова включить отслеживание после перезагрузки |
-| `BATTERY_STATS` (выдаётся через adb) | Ёмкость аккумулятора (ASOC) без Shizuku |
+| `BATTERY_STATS` (выдаётся через adb) | Ёмкость аккумулятора (ASOC) без Shizuku и «Расход батареи» |
+| `INTERNET` | Проверка и скачивание обновлений с GitHub, больше ни для чего |
+| `PACKAGE_USAGE_STATS` (выдаётся кнопкой в «Расходе батареи» через Shizuku или в настройках «Доступ к данным об использовании») | Время на внутреннем и внешнем экране для «Расхода батареи» |
 | `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок, список приложений для запрета интернета |
-| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `pm disable-user` и `pm enable`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/foldhelper/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
+| Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `pm disable-user` и `pm enable`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, `appops set`, `cmd package install`, доступ к Android/data и obb, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/foldhelper/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
 
 ## Удаление
 
