@@ -11,6 +11,7 @@ const val JOB_SCREEN = 2
 const val JOB_LINKS = 3
 const val JOB_BATTERY_HISTORY = 4
 const val JOB_BATTERY_HISTORY_NOW = 5
+const val JOB_CPU_LIMIT = 6
 
 const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 
@@ -22,6 +23,9 @@ fun prefs(context: Context): SharedPreferences =
 
 object Key {
     const val BLOCK_LEFT = "block_left"
+    const val CPU_LIMIT = "cpu_limit"
+    /** Значение restricted_device_performance до включения [CPU_LIMIT]: его возвращают при выключении. */
+    const val CPU_LIMIT_PREVIOUS = "cpu_limit_previous"
     const val SCREENS = "screens"
     const val LAST_SCREEN = "last_screen"
     /** Служебный флаг: min_refresh_rate поставило приложение, а не пользователь. В экспорт не входит. */

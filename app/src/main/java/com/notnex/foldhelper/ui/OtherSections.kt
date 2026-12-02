@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.BatteryHealth
 import com.notnex.foldhelper.BatteryWidget
+import com.notnex.foldhelper.CpuLimit
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.StatusIcons
@@ -182,6 +183,14 @@ internal fun BatterySection(state: UiState, refresh: Int, actions: Actions, open
         )
         RowDivider()
         ActionRow(stringResource(R.string.add_tile), stringResource(R.string.pass_through_tile_note), actions::addPassThroughTile)
+    }
+    Spacer(Modifier.height(12.dp))
+    OneCard {
+        var cpuLimit by remember { mutableStateOf(CpuLimit.isOn(context)) }
+        SwitchRow(stringResource(R.string.cpu_limit), cpuLimit, stringResource(R.string.cpu_limit_note)) {
+            CpuLimit.set(context, it)
+            cpuLimit = it
+        }
     }
     Spacer(Modifier.height(12.dp))
     OneCard {
