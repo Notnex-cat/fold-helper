@@ -242,6 +242,14 @@ private object BatteryHistoryReader {
                 }
             }
         }
+        // Полная зарядка сбрасывает историю ровно в момент отключения кабеля: история начинается уже без зарядки,
+        // перехода в ней нет. Тогда отключение — её начало (с защитой аккумулятора это 90 %, а не 100 %)
+        if (unplugAt < 0) {
+            segments.firstOrNull()?.samples?.firstOrNull()?.takeIf { !it.plugged }?.let {
+                unplugAt = it.wall
+                unplugLevel = it.level
+            }
+        }
 
         val buckets = acc.map { (start, a) -> BatteryBucket(start, a.level, a.charging, a.drop, a.on, a.off) }
         return Result(
