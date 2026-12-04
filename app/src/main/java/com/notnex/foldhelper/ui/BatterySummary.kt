@@ -327,9 +327,11 @@ private fun DailyBody(
             val last = data.days.lastIndex
             // Первое нажатие выбирает день, повторное по выбранному открывает подробности за него
             ChartBox {
-                WeekChart(data.days, (last - daysAgo).coerceIn(0, last), locale) {
-                    if (last - it == daysAgo) openDetails() else onDaysAgo(last - it)
-                }
+                WeekChart(
+                    data.days, (last - daysAgo).coerceIn(0, last), locale,
+                    onSelect = { if (last - it == daysAgo) openDetails() else onDaysAgo(last - it) },
+                    onAxisClick = openDetails,
+                )
             }
         } else {
             InfoRow(stringResource(R.string.battery_history_empty))

@@ -196,7 +196,7 @@ private val LabelsHeight = 20.dp
 
 /**
  * Столбчатый график на Canvas. Справа поле под подписи оси Y ([yLabels] — значения, у которых проведены линии)
- * и подписи пунктиров; снизу — подписи оси X ([xLabels]: номер столбика и текст). Нажатие на столбик — [onBarClick].
+ * и подписи пунктиров; снизу — подписи оси X ([xLabels]: номер столбика и текст). Нажатие на столбик — [onBarClick], на зону оси справа — [onAxisClick].
  * [overlay] дорисовывает поверх столбиков: получает ширину поля графика, верх и высоту поля.
  */
 @Composable
@@ -217,15 +217,23 @@ internal fun BarChart(
     topPadding: Dp = 6.dp,
     overlay: (DrawScope.(plotW: Float, top: Float, plotH: Float) -> Unit)? = null,
     onBarClick: ((Int) -> Unit)? = null,
+    onAxisClick: (() -> Unit)? = null,
 ) {
     val colors = LocalOneColors.current
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = colors.secondary, fontSize = 11.sp)
     val click by rememberUpdatedState(onBarClick)
+    val axisClick by rememberUpdatedState(onAxisClick)
     var chart = modifier.fillMaxWidth().height(height)
-    if (onBarClick != null) {
-        chart = chart.pointerInput(bars.size) {
+    if (onBarClick != null || onAxisClick != null) {
+        chart = chart.pointerInput(bars.size, onBarClick != null, onAxisClick != null) {
             detectTapGestures { tap ->
+                // Зона оси справа (подписи максимума, среднего и нуля) — отдельное нажатие
+                if (tap.x >= size.width - axisWidth.toPx()) {
+                    axisClick?.invoke()
+                    return@detectTapGestures
+                }
+                if (click == null) return@detectTapGestures
                 val slot = (size.width - axisWidth.toPx()) / bars.size
                 val index = (tap.x / slot).toInt()
                 if (tap.x >= 0 && index in bars.indices) click?.invoke(index)
@@ -410,7 +418,10 @@ private fun LegendItem(color: Color, text: String) {
  * кроме сегодняшнего; нет полных прошлых дней или среднее 0 — линии нет.
  */
 @Composable
-internal fun WeekChart(days: List<DayHistory>, selected: Int, locale: Locale, onSelect: ((Int) -> Unit)? = null) {
+internal fun WeekChart(days: List<DayHistory>, selected: Int, locale: Locale,
+    onSelect: ((Int) -> Unit)? = null,
+    onAxisClick: (() -> Unit)? = null,
+) {
     val usage = BatteryPalette.usage
     val today = BatteryPalette.today
     val top = niceMax(days.maxOf { it.drop }, 10, 5)
@@ -437,6 +448,7 @@ internal fun WeekChart(days: List<DayHistory>, selected: Int, locale: Locale, on
         barFill = 0.5f,
         axisWidth = 46.dp,
         onBarClick = onSelect,
+        onAxisClick = onAxisClick,
     )
 }
 

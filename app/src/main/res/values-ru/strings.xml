@@ -345,4 +345,6 @@
     <string name="update_up_to_date">Установлена последняя версия</string>
     <string name="update_check_failed">Не удалось проверить обновления</string>
     <string name="update_page_failed">Не удалось открыть страницу релиза</string>
+    <string name="cpu_limit">Процессор до 70 % в энергосбережении</string>
+    <string name="cpu_limit_note">В отличие от системного переключателя, частота экрана не падает до 60 Гц. Действует, когда включено энергосбережение</string>
 </resources>

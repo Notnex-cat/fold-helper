@@ -14,6 +14,7 @@ class StartReceiver : BroadcastReceiver() {
         // Экран после перезагрузки считается новым
         prefs(context).edit().remove(Key.LAST_SCREEN).apply()
         Guard.sync(context)
+        CpuLimit.sync(context)
         Screens.sync(context)
         Links.schedule(context)
         BatteryHistoryStore.schedule(context)

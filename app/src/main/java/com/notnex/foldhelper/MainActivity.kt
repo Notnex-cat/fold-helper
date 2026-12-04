@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity(), Actions {
     override fun onResume() {
         super.onResume()
         Guard.sync(this)
+        CpuLimit.sync(this)
         Screens.captureCurrent(this)
         Screens.sync(this)
         Links.schedule(this)
