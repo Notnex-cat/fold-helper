@@ -352,9 +352,19 @@ internal fun appTimeText(app: AppUsage): String = when {
     else -> stringResource(R.string.battery_app_less_than_minute)
 }
 
-/** Доля приложения в расходе устройства, %. */
-internal fun appShare(app: AppUsage, usage: BatteryUsage): Double =
-    if (usage.deviceMah > 0) app.totalMah / usage.deviceMah * 100 else 0.0
+/**
+ * База процентов приложений, мА·ч. Как у Samsung, процент приложения — сколько процентов всего аккумулятора оно съело,
+ * поэтому сумма по приложениям близка к расходу за день. На Fold7 4 дек.: Галерея 44 мА·ч / 4400 = 1,0 %, как у Samsung.
+ * Нет ёмкости — прежняя база, расход устройства.
+ */
+internal fun shareBaseMah(usage: BatteryUsage): Double =
+    if (usage.capacityMah > 0) usage.capacityMah else usage.deviceMah
+
+/** Доля приложения от ёмкости аккумулятора, %. */
+internal fun appShare(app: AppUsage, usage: BatteryUsage): Double {
+    val base = shareBaseMah(usage)
+    return if (base > 0) app.totalMah / base * 100 else 0.0
+}
 
 /** Процент с одним знаком после запятой по локали интерфейса: «16,4 %». */
 @Composable
