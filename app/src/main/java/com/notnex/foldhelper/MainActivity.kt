@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun installShizuku() {
         val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${SHIZUKU_PACKAGE}"))
-        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/RikkaApps/Shizuku/releases"))
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_RELEASES))
         try {
             startActivity(market)
         } catch (e: Exception) {
@@ -183,6 +183,17 @@ class MainActivity : ComponentActivity(), Actions {
     override fun installUpdate() = Updates.install(this)
 
     override fun dismissUpdate() = Updates.dismiss(this)
+
+    /** Запуск Shizuku; если его нет — страница релизов Shizuku. */
+    override fun openShizukuForUpdate() {
+        val launch = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_RELEASES))
+        try {
+            startActivity(launch)
+        } catch (e: ActivityNotFoundException) {
+            toast(getString(R.string.update_page_failed))
+        }
+    }
 
     override fun openUpdatePage() {
         val url = Updates.pageUrl()

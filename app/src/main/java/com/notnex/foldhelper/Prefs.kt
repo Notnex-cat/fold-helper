@@ -16,6 +16,7 @@ const val JOB_NET_SPEED = 7
 const val JOB_STATUS_ICONS = 8
 
 const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+const val SHIZUKU_RELEASES = "https://github.com/RikkaApps/Shizuku/releases"
 
 /** Номер пользователя этого процесса (0 — основной): его ждут команды `pm` и Density. */
 fun userId(): Int = Process.myUid() / 100_000
@@ -58,4 +59,6 @@ object Key {
     const val UPDATE_LAST_RELEASE = "update_last_release"
     /** Версия, на которую нажали «Позже». */
     const val UPDATE_DISMISSED = "update_dismissed"
+    /** Скачанный, но ещё не установленный APK: «версия|путь». Не переносится. */
+    const val UPDATE_DOWNLOADED = "update_downloaded"
 }

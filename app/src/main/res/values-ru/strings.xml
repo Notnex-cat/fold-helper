@@ -334,6 +334,12 @@
     <string name="update_install">Обновить</string>
     <string name="update_download">Скачать</string>
     <string name="update_later">Позже</string>
+    <string name="update_install_now">Установить</string>
+    <string name="update_open_shizuku">Открыть Shizuku</string>
+    <string name="update_release_page">Страница релиза</string>
+    <string name="update_downloaded_start">Скачано. Запустите Shizuku, чтобы установить</string>
+    <string name="update_downloaded_allow">Разрешите Fold Helper в Shizuku, чтобы установить</string>
+    <string name="update_downloaded_ready">Скачано. Можно устанавливать</string>
     <string name="update_show_all">Показать всё</string>
     <string name="update_show_less">Свернуть</string>
     <string name="update_downloading">Загрузка… %1$d%%</string>

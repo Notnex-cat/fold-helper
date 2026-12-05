@@ -165,6 +165,7 @@ interface Actions {
     fun installUpdate()
     fun dismissUpdate()
     fun openUpdatePage()
+    fun openShizukuForUpdate()
 }
 
 /** Разделы главного экрана, как в настройках One UI. */
