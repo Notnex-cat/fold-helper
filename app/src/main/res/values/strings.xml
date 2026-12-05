@@ -342,6 +342,12 @@
     <string name="update_install">Update</string>
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
+    <string name="update_install_now">Install</string>
+    <string name="update_open_shizuku">Open Shizuku</string>
+    <string name="update_release_page">Release page</string>
+    <string name="update_downloaded_start">Downloaded. Start Shizuku to install</string>
+    <string name="update_downloaded_allow">Allow Fold Helper in Shizuku to install</string>
+    <string name="update_downloaded_ready">Downloaded. Ready to install</string>
     <string name="update_show_all">Show all</string>
     <string name="update_show_less">Show less</string>
     <string name="update_downloading">Downloading… %1$d%%</string>

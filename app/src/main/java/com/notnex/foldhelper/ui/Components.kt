@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -255,13 +256,14 @@ fun PillButton(
     modifier: Modifier = Modifier,
     filled: Boolean = false,
     minHeight: Dp = 44.dp,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = LocalOneColors.current
     Box(
-        modifier.heightIn(min = minHeight).clip(CircleShape)
+        modifier.heightIn(min = minHeight).alpha(if (enabled) 1f else 0.4f).clip(CircleShape)
             .background(if (filled) colors.control else colors.field)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {

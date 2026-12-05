@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.R
+import com.notnex.foldhelper.SHIZUKU_PACKAGE
 import com.notnex.foldhelper.UpdateInfo
 import com.notnex.foldhelper.UpdateState
 import com.notnex.foldhelper.Updates
@@ -49,11 +51,16 @@ internal fun UpdateCard(state: UiState, actions: Actions) {
         UpdateState.None -> return
         is UpdateState.Available -> current.info
         is UpdateState.Downloading -> current.info
+        is UpdateState.Downloaded -> current.info
         is UpdateState.Installing -> current.info
         is UpdateState.Failed -> current.info
     }
     val colors = LocalOneColors.current
-    val canInstall = state.shizukuAllowed && info.apkUrl != null
+    // Есть APK и установлен Shizuku — кнопка качает и ставит (не запущен — файл ждёт его в состоянии «Скачано»).
+    // Shizuku нет вовсе — человек обновляется с ПК: страница релиза и команда adb, как раньше
+    val packages = LocalContext.current.packageManager
+    val hasShizuku = remember { runCatching { packages.getPackageInfo(SHIZUKU_PACKAGE, 0) }.isSuccess }
+    val canDownload = info.apkUrl != null && (state.shizukuRunning || hasShizuku)
     OneCard {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Text(
@@ -88,6 +95,42 @@ internal fun UpdateCard(state: UiState, actions: Actions) {
                     Spacer(Modifier.height(8.dp))
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.control, trackColor = colors.trackOff)
                 }
+                is UpdateState.Downloaded -> {
+                    Text(
+                        stringResource(
+                            when {
+                                state.shizukuAllowed -> R.string.update_downloaded_ready
+                                state.shizukuRunning -> R.string.update_downloaded_allow
+                                else -> R.string.update_downloaded_start
+                            },
+                        ),
+                        color = colors.secondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton(
+                            stringResource(R.string.update_install_now),
+                            filled = true,
+                            enabled = state.shizukuAllowed,
+                            onClick = actions::installUpdate,
+                        )
+                        if (!state.shizukuAllowed) {
+                            if (state.shizukuRunning) {
+                                PillButton(stringResource(R.string.allow), onClick = actions::requestShizuku)
+                            } else {
+                                PillButton(stringResource(R.string.update_open_shizuku), onClick = actions::openShizukuForUpdate)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TextLink(stringResource(R.string.update_release_page), actions::openUpdatePage)
+                        TextLink(stringResource(R.string.update_later), actions::dismissUpdate)
+                    }
+                    if (!state.shizukuAllowed) AdbHint()
+                }
                 else -> {
                     if (current is UpdateState.Failed) {
                         Text(current.message, color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp)
@@ -95,31 +138,48 @@ internal fun UpdateCard(state: UiState, actions: Actions) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton(
-                            stringResource(if (canInstall) R.string.update_install else R.string.update_download),
+                            stringResource(if (canDownload) R.string.update_install else R.string.update_download),
                             filled = true,
-                            onClick = if (canInstall) actions::installUpdate else actions::openUpdatePage,
+                            onClick = if (canDownload) actions::installUpdate else actions::openUpdatePage,
                         )
                         PillButton(stringResource(R.string.update_later), onClick = actions::dismissUpdate)
                     }
-                    if (!canInstall) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(stringResource(R.string.update_adb_note), color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp)
-                        // Долгое нажатие выделяет команду, и её можно скопировать
-                        SelectionContainer {
-                            Text(
-                                ADB_INSTALL,
-                                Modifier.padding(top = 4.dp),
-                                color = colors.text,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                            )
-                        }
-                    }
+                    if (!canDownload) AdbHint()
                 }
             }
         }
     }
     Spacer(Modifier.height(12.dp))
+}
+
+/** Установка с компьютера: пояснение и команда, которую можно выделить и скопировать. */
+@Composable
+private fun AdbHint() {
+    val colors = LocalOneColors.current
+    Spacer(Modifier.height(12.dp))
+    Text(stringResource(R.string.update_adb_note), color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp)
+    // Долгое нажатие выделяет команду, и её можно скопировать
+    SelectionContainer {
+        Text(
+            ADB_INSTALL,
+            Modifier.padding(top = 4.dp),
+            color = colors.text,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+        )
+    }
+}
+
+/** Вторичное действие карточки: акцентный текст без подложки. */
+@Composable
+private fun TextLink(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        color = LocalOneColors.current.accent,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
 }
 
 /** Список изменений из описания релиза, свёрнутый до нескольких строк. */
