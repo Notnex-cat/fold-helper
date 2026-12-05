@@ -71,6 +71,10 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
+            android:name=".BootSyncJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
             android:name=".BatteryHistoryJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

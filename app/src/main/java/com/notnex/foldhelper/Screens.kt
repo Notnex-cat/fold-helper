@@ -108,7 +108,6 @@ object Screens {
             captureRotation(context, previous)
             captureFont(context, previous)
         }
-        prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
         noteDpi(context, screen)
 
         val dpi = prefs.getInt(dpiKey(screen), 0)
@@ -130,6 +129,9 @@ object Screens {
             )
         }
         applyRefresh(context, screen)
+        // Метку экрана пишем в конце: если Samsung убьёт процесс посреди применения (kill all background на загрузке),
+        // следующая синхронизация применит экран заново, а не сочтёт его уже применённым
+        prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
         Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
     }
 

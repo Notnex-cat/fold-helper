@@ -14,6 +14,7 @@ const val JOB_BATTERY_HISTORY_NOW = 5
 const val JOB_CPU_LIMIT = 6
 const val JOB_NET_SPEED = 7
 const val JOB_STATUS_ICONS = 8
+const val JOB_BOOT_SYNC = 9
 
 const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 const val SHIZUKU_RELEASES = "https://github.com/RikkaApps/Shizuku/releases"
