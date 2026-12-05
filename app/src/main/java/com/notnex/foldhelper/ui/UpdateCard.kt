@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.R
+import com.notnex.foldhelper.SHIZUKU_PACKAGE
 import com.notnex.foldhelper.UpdateInfo
 import com.notnex.foldhelper.UpdateState
 import com.notnex.foldhelper.Updates
@@ -54,8 +56,11 @@ internal fun UpdateCard(state: UiState, actions: Actions) {
         is UpdateState.Failed -> current.info
     }
     val colors = LocalOneColors.current
-    // Есть APK в релизе — кнопка всегда качает и ставит; без Shizuku файл дожидается его в состоянии «Скачано»
-    val canDownload = info.apkUrl != null
+    // Есть APK и установлен Shizuku — кнопка качает и ставит (не запущен — файл ждёт его в состоянии «Скачано»).
+    // Shizuku нет вовсе — человек обновляется с ПК: страница релиза и команда adb, как раньше
+    val packages = LocalContext.current.packageManager
+    val hasShizuku = remember { runCatching { packages.getPackageInfo(SHIZUKU_PACKAGE, 0) }.isSuccess }
+    val canDownload = info.apkUrl != null && (state.shizukuRunning || hasShizuku)
     OneCard {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Text(
