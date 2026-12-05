@@ -12,6 +12,8 @@ const val JOB_LINKS = 3
 const val JOB_BATTERY_HISTORY = 4
 const val JOB_BATTERY_HISTORY_NOW = 5
 const val JOB_CPU_LIMIT = 6
+const val JOB_NET_SPEED = 7
+const val JOB_STATUS_ICONS = 8
 
 const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 
@@ -24,6 +26,10 @@ fun prefs(context: Context): SharedPreferences =
 object Key {
     const val BLOCK_LEFT = "block_left"
     const val CPU_LIMIT = "cpu_limit"
+    /** Желаемое состояние скорости сети в строке состояния: One UI сбрасывает системное значение при загрузке. */
+    const val NET_SPEED = "net_speed"
+    /** Слоты значков строки состояния, скрытые через приложение (набор строк): One UI может сбросить icon_blacklist при загрузке. */
+    const val HIDDEN_ICONS = "hidden_icons"
     /** Значение restricted_device_performance до включения [CPU_LIMIT]: его возвращают при выключении. */
     const val CPU_LIMIT_PREVIOUS = "cpu_limit_previous"
     const val SCREENS = "screens"
