@@ -335,7 +335,8 @@ object BatteryAppDayStore {
                 backgroundMs = m.backgroundMs,
                 components = m.components,
             )
-        }.sortedByDescending { it.totalMah }
+        // В старых записях ещё есть строка «Система Android»: прячем её, как и в свежих данных
+        }.filter { !it.system }.sortedByDescending { it.totalMah }
         // Ни расхода, ни приложений (например, сразу после зарядки) — для экрана то же, что отсутствие данных
         if (apps.isEmpty() && used <= 0.0 && percent == 0) return BatteryUsageResult(null, null, access)
         val usage = BatteryUsage(
