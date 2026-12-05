@@ -138,6 +138,8 @@ class MainActivity : ComponentActivity(), Actions {
         super.onResume()
         Guard.sync(this)
         CpuLimit.sync(this)
+        NetSpeed.sync(this)
+        StatusIcons.sync(this)
         Screens.captureCurrent(this)
         Screens.sync(this)
         Links.schedule(this)
@@ -285,7 +287,7 @@ class MainActivity : ComponentActivity(), Actions {
             canWriteSystem = Settings.System.canWrite(this),
             blockLeft = Guard.isOn(this),
             gestureHint = GestureHint.isShown(this),
-            netSpeed = NetSpeed.isShown(this),
+            netSpeed = NetSpeed.isOn(this),
             batteryBackground = BatteryBackground.isShown(this),
             passThrough = PassThrough.isOn(this),
             animationScales = Animations.read(this),

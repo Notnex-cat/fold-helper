@@ -15,6 +15,8 @@ class StartReceiver : BroadcastReceiver() {
         prefs(context).edit().remove(Key.LAST_SCREEN).apply()
         Guard.sync(context)
         CpuLimit.sync(context)
+        NetSpeed.sync(context)
+        StatusIcons.sync(context)
         Screens.sync(context)
         Links.schedule(context)
         BatteryHistoryStore.schedule(context)

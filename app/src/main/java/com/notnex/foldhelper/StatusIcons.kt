@@ -1,12 +1,18 @@
 package com.notnex.foldhelper
 
 import androidx.annotation.StringRes
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
 import android.content.Context
 import android.provider.Settings
+import android.util.Log
 
 /**
  * Скрытие значков строки состояния через `icon_blacklist`: SystemUI не показывает перечисленные слоты.
  * Слоты, которых нет в списке ниже (уже скрытые кем-то ещё), не трогаются.
+ * One UI может сбросить список при загрузке, поэтому слоты, скрытые через приложение, храним сами ([Key.HIDDEN_ICONS])
+ * и, как [Guard], возвращаем их заданием по URI.
  */
 object StatusIcons {
     private const val KEY = "icon_blacklist"
@@ -45,17 +51,75 @@ object StatusIcons {
         Icon(R.string.icon_satellite, listOf("satellite")),
     )
 
+    private val appSlots: Set<String> = ALL.flatMap { it.slots }.toSet()
+
     private fun read(context: Context): List<String> =
         Settings.Secure.getString(context.contentResolver, KEY).orEmpty()
             .split(',').map(String::trim).filter(String::isNotEmpty)
 
-    fun hidden(context: Context): Set<String> = read(context).toSet()
+    /** Слоты, которые должны быть скрыты. Пока набора нет (обновились с версии без него), берутся слоты из списка приложения, скрытые сейчас в системе. */
+    private fun desired(context: Context): Set<String> {
+        val prefs = prefs(context)
+        prefs.getStringSet(Key.HIDDEN_ICONS, null)?.let { return it }
+        val initial = read(context).filter { it in appSlots }.toSet()
+        prefs.edit().putStringSet(Key.HIDDEN_ICONS, initial).apply()
+        return initial
+    }
+
+    /** Для экрана: система плюс желаемое, чтобы переключатели не мигали, пока значение не вернулось. */
+    fun hidden(context: Context): Set<String> = read(context).toSet() + desired(context)
 
     fun isHidden(hidden: Set<String>, icon: Icon): Boolean = icon.slots.all { it in hidden }
 
     fun set(context: Context, icon: Icon, hide: Boolean) {
-        val current = read(context)
-        val next = if (hide) (current + icon.slots).distinct() else current.filter { it !in icon.slots }
-        SystemSettings.writeGuarded(KEY) { Settings.Secure.putString(context.contentResolver, KEY, next.joinToString(",")) }
+        val wanted = desired(context)
+        prefs(context).edit().putStringSet(Key.HIDDEN_ICONS, if (hide) wanted + icon.slots else wanted - icon.slots.toSet()).apply()
+        if (!hide) write(context, read(context).filter { it !in icon.slots })
+        sync(context)
     }
+
+    /** Импорт из файла настроек: весь список как есть (чужие слоты тоже), набор приложения — из него. */
+    fun restore(context: Context, raw: String): Boolean {
+        val written = write(context, raw.split(',').map(String::trim).filter(String::isNotEmpty))
+        prefs(context).edit().putStringSet(Key.HIDDEN_ICONS, raw.split(',').map(String::trim).filter { it in appSlots }.toSet()).apply()
+        sync(context)
+        return written
+    }
+
+    fun sync(context: Context) {
+        val scheduler = context.getSystemService(JobScheduler::class.java)
+        if (desired(context).isEmpty()) {
+            scheduler.cancel(JOB_STATUS_ICONS)
+            return
+        }
+        enforce(context)
+        // Триггер по URI одноразовый, поэтому после каждого срабатывания ставится заново
+        val job = contentTriggerJob(context, JOB_STATUS_ICONS, StatusIconsJobService::class.java, listOf(Settings.Secure.getUriFor(KEY)))
+        scheduler.schedule(job)
+        // Значение могли поменять, пока триггер не был зарегистрирован
+        enforce(context)
+    }
+
+    /** Добавляет недостающие слоты, чужие не трогает. */
+    private fun enforce(context: Context) {
+        val current = read(context)
+        val missing = desired(context).filter { it !in current }
+        if (missing.isNotEmpty()) write(context, current + missing)
+    }
+
+    private fun write(context: Context, slots: List<String>): Boolean {
+        val value = slots.joinToString(",")
+        val written = SystemSettings.writeGuarded(KEY) { Settings.Secure.putString(context.contentResolver, KEY, value) }
+        if (written) Log.i(TAG, "$KEY -> $value")
+        return written
+    }
+}
+
+class StatusIconsJobService : JobService() {
+    override fun onStartJob(params: JobParameters): Boolean {
+        StatusIcons.sync(this)
+        return false
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean = false
 }

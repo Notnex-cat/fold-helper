@@ -30,7 +30,7 @@ object Backup {
      */
     private fun portable(key: String): Boolean =
         key != Key.LAST_SCREEN && key != Key.LINKS_STATUS && key != Key.LINKS_SINCE &&
-            key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED &&
+            key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED && key != Key.HIDDEN_ICONS &&
             !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_") && !key.startsWith("restore_") &&
             (!key.startsWith("update_") || key == Key.UPDATE_CHECK)
 
@@ -51,7 +51,7 @@ object Backup {
         }
         val system = JSONObject()
             .put("gesture_hint", GestureHint.isShown(context))
-            .put("net_speed", NetSpeed.isShown(context))
+            .put("net_speed", NetSpeed.isOn(context))
             .put("battery_background", BatteryBackground.isShown(context))
             .put("hidden_icons", Settings.Secure.getString(context.contentResolver, ICONS).orEmpty())
             .put("animations", JSONArray(Animations.read(context).map { (it * 100).roundToInt() / 100.0 }))
@@ -109,10 +109,7 @@ object Backup {
             if (system.has("net_speed")) NetSpeed.set(context, system.getBoolean("net_speed"))
             if (system.has("battery_background")) BatteryBackground.set(context, system.getBoolean("battery_background"))
             if (system.has("hidden_icons")) {
-                val written = SystemSettings.writeGuarded(ICONS) {
-                    Settings.Secure.putString(context.contentResolver, ICONS, system.getString("hidden_icons"))
-                }
-                if (!written) error = context.getString(R.string.no_write_secure_settings)
+                if (!StatusIcons.restore(context, system.getString("hidden_icons"))) error = context.getString(R.string.no_write_secure_settings)
             }
             system.optJSONArray("animations")?.let { scales ->
                 for (i in 0 until minOf(scales.length(), 3)) Animations.set(context, i, scales.getDouble(i).toFloat())
