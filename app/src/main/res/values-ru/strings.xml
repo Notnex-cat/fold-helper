@@ -202,8 +202,12 @@
     <string name="battery_mode_daily">Дневное потребление</string>
     <string name="battery_mode_since_charge">С момента последней зарядки</string>
     <string name="battery_summary_used">Использование аккумулятора: %1$d %%</string>
-    <string name="battery_last_charge_level">Уровень последней зарядки: %1$d %%</string>
-    <string name="battery_charge_stopped">Зарядка остановлена %1$s назад</string>
+    <string name="battery_since_used">Использовано %1$d%% за %2$s</string>
+    <string name="battery_since_screen_on">Время работы экрана: %1$s</string>
+    <string name="battery_since_screen_off">Время с выключенным экраном: %1$s</string>
+    <string name="battery_since_apps">Потребление приложениями и функциями</string>
+    <string name="battery_legend_battery_level">Уровень заряда аккумулятора</string>
+    <string name="battery_legend_estimate">Приблизительный уровень заряда</string>
     <string name="battery_charging">Заряжается</string>
     <string name="battery_view_details">Просмотреть сведения</string>
     <string name="battery_two_parts">%1$s · %2$s</string>

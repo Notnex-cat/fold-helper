@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -486,85 +487,141 @@ internal fun HoursChart(day: DayHistory, selectedWindow: Int, enabled: (Int) -> 
 }
 
 /**
- * Уровень заряда с момента отключения зарядки: площадь по [points] (время мс и уровень %, по возрастанию, последняя —
- * «сейчас») и, если [endMs] позже [nowMs], пунктирная оценка до 0 %. Ось Y справа: 0, 90 и 100, пунктир на 90.
- * [startLabel] и [endLabel] — подписи начала и конца оси времени.
+ * Уровень заряда с момента отключения зарядки, как у Samsung: сплошная заливка по [points] (по возрастанию времени,
+ * последняя — «сейчас», в [nowMs]; участки зарядки зелёные) и, если задана оценка [remainingMs], бледная проекция до 0 %.
+ * Над левым краем плашка с уровнем в момент отключения [startLevel], линия «сейчас» с плашкой текущего уровня,
+ * справа шкала 100 и 0. Под графиком «Осталось» и легенда.
  */
 @Composable
 internal fun ChargeChart(
-    points: List<Pair<Long, Float>>,
-    startMs: Long,
+    points: List<ChargePoint>,
+    startLevel: Int,
     nowMs: Long,
-    endMs: Long,
-    startLabel: String,
-    endLabel: String,
+    plugged: Boolean,
+    remainingMs: Long,
     modifier: Modifier = Modifier,
-    height: Dp = 170.dp,
+    height: Dp = 200.dp,
 ) {
     val colors = LocalOneColors.current
-    val line = BatteryPalette.level
+    val level = BatteryPalette.level
+    val charging = BatteryPalette.charging
+    val plateColor = BatteryPalette.selected
+    val onPlate = BatteryPalette.onSelected
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = colors.secondary, fontSize = 11.sp)
-    Canvas(modifier.fillMaxWidth().height(height)) {
-        val top = 6.dp.toPx()
-        val plotW = size.width - AxisWidth.toPx()
-        val plotH = size.height - LabelsHeight.toPx() - top
-        val bottom = top + plotH
-        val span = max(endMs - startMs, 60_000L).toFloat()
-        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
-        fun xOf(time: Long) = plotW * ((time - startMs) / span).coerceIn(0f, 1f)
-        fun yOf(level: Float) = top + plotH * (1f - (level / 100f).coerceIn(0f, 1f))
+    val startText = stringResource(R.string.battery_now_charging, startLevel)
+    val nowLevel = points.lastOrNull()?.level?.roundToInt() ?: -1
+    val nowText = when {
+        nowLevel < 0 -> ""
+        plugged -> stringResource(R.string.battery_now_charging, nowLevel)
+        else -> stringResource(R.string.battery_usage_percent, nowLevel)
+    }
+    val projected = !plugged && remainingMs > 0
+    val startMs = points.firstOrNull()?.time ?: nowMs
+    val endMs = if (projected) nowMs + remainingMs else nowMs
+    Column(modifier.fillMaxWidth()) {
+        Canvas(Modifier.fillMaxWidth().height(height)) {
+            // Сверху место под плашку начального уровня, снизу под «(%)» и треугольник «сейчас»
+            val top = 28.dp.toPx()
+            val plotW = size.width - AxisWidth.toPx()
+            val plotH = size.height - LabelsHeight.toPx() - top
+            val bottom = top + plotH
+            val span = max(endMs - startMs, 60_000L).toFloat()
+            fun xOf(time: Long) = plotW * ((time - startMs) / span).coerceIn(0f, 1f)
+            fun yOf(value: Float) = top + plotH * (1f - (value / 100f).coerceIn(0f, 1f))
 
-        fun label(text: String, x: Float, centerY: Float) {
-            val measured = measurer.measure(text, labelStyle)
-            drawText(measurer, text, Offset(x, centerY - measured.size.height / 2f), labelStyle)
-        }
-
-        for (level in listOf(0f, 100f)) {
-            drawLine(colors.divider, Offset(0f, yOf(level)), Offset(plotW, yOf(level)), strokeWidth = 1.dp.toPx())
-        }
-        for (level in listOf(0f, 90f, 100f)) label(level.toInt().toString(), plotW + 6.dp.toPx(), yOf(level))
-
-        if (points.isNotEmpty()) {
-            val first = points.first()
-            val last = points.last()
-            val path = Path().apply {
-                moveTo(xOf(first.first), yOf(first.second))
-                for ((time, level) in points.drop(1)) lineTo(xOf(time), yOf(level))
+            fun label(text: String, x: Float, centerY: Float) {
+                val measured = measurer.measure(text, labelStyle)
+                drawText(measurer, text, Offset(x, centerY - measured.size.height / 2f), labelStyle)
             }
-            val area = Path().apply {
-                moveTo(xOf(first.first), bottom)
-                for ((time, level) in points) lineTo(xOf(time), yOf(level))
-                lineTo(xOf(last.first), bottom)
-                close()
-            }
-            drawPath(area, line.copy(alpha = 0.3f))
-            drawPath(path, line, style = Stroke(width = 2.dp.toPx()))
-            // Оценка: прямая от текущего уровня до нуля к моменту, который назвала система
-            if (endMs > last.first) {
-                val fill = Path().apply {
-                    moveTo(xOf(last.first), yOf(last.second))
-                    lineTo(xOf(endMs), bottom)
-                    lineTo(xOf(last.first), bottom)
+
+            // Заливка: подряд идущие отрезки одного цвета — одним контуром, иначе на стыках видны швы
+            fun fillRun(from: Int, to: Int, color: Color) {
+                val area = Path().apply {
+                    moveTo(xOf(points[from].time), bottom)
+                    for (i in from..to) lineTo(xOf(points[i].time), yOf(points[i].level))
+                    lineTo(xOf(points[to].time), bottom)
                     close()
                 }
-                val estimate = Path().apply {
-                    moveTo(xOf(last.first), yOf(last.second))
-                    lineTo(xOf(endMs), bottom)
-                }
-                drawPath(fill, line.copy(alpha = 0.1f))
-                drawPath(
-                    estimate, line.copy(alpha = 0.7f),
-                    style = Stroke(width = 2.dp.toPx(), pathEffect = dash),
-                )
+                drawPath(area, color)
             }
+            if (points.size > 1) {
+                var runStart = 0
+                for (i in 1 until points.size) {
+                    val last = i == points.lastIndex
+                    if (last || points[i + 1].charging != points[i].charging) {
+                        fillRun(runStart, i, if (points[i].charging) charging else level)
+                        runStart = i
+                    }
+                }
+            }
+            val xNow = xOf(nowMs)
+            val yNow = yOf(points.lastOrNull()?.level ?: 0f)
+            // Проекция: прямая от текущего уровня до нуля к моменту, который назвала система, та же заливка бледнее
+            if (projected && points.isNotEmpty()) {
+                val projection = Path().apply {
+                    moveTo(xNow, yNow)
+                    lineTo(xOf(endMs), bottom)
+                    lineTo(xNow, bottom)
+                    close()
+                }
+                drawPath(projection, level.copy(alpha = 0.35f))
+            }
+
+            for (value in listOf(0f, 100f)) {
+                drawLine(colors.divider, Offset(0f, yOf(value)), Offset(plotW, yOf(value)), strokeWidth = 1.dp.toPx())
+            }
+            label("100", plotW + 6.dp.toPx(), yOf(100f))
+            label("0", plotW + 6.dp.toPx(), yOf(0f))
+            label("(%)", plotW + 6.dp.toPx(), bottom + 12.dp.toPx())
+
+            // Плашка уровня в момент отключения зарядки над левым краем графика
+            val startStyle = TextStyle(color = colors.secondary, fontSize = 12.sp)
+            val start = measurer.measure(startText, startStyle)
+            val padX = 6.dp.toPx()
+            val padY = 2.dp.toPx()
+            val startH = start.size.height + padY * 2
+            val startTop = top - 4.dp.toPx() - startH
+            drawRoundRect(
+                colors.field, Offset(0f, startTop), Size(start.size.width + padX * 2, startH), CornerRadius(startH / 2f),
+            )
+            drawText(measurer, startText, Offset(padX, startTop + padY), startStyle)
+
+            if (points.isEmpty()) return@Canvas
+            // «Сейчас»: линия на всю высоту, точка на уровне, треугольник у оси и плашка уровня сбоку
+            drawLine(colors.text, Offset(xNow, top), Offset(xNow, bottom), strokeWidth = 1.dp.toPx())
+            drawCircle(colors.text, 3.dp.toPx(), Offset(xNow, yNow))
+            val triangle = Path().apply {
+                moveTo(xNow, bottom + 1.dp.toPx())
+                lineTo(xNow - 4.dp.toPx(), bottom + 7.dp.toPx())
+                lineTo(xNow + 4.dp.toPx(), bottom + 7.dp.toPx())
+                close()
+            }
+            drawPath(triangle, colors.text)
+            val nowStyle = TextStyle(color = onPlate, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            val now = measurer.measure(nowText, nowStyle)
+            val w = now.size.width + padX * 2
+            val h = now.size.height + padY * 2
+            val gap = 6.dp.toPx()
+            // Справа от линии, а если не помещается — слева
+            val left = if (xNow + gap + w <= plotW) xNow + gap else xNow - gap - w
+            val plateTop = (yNow - h / 2f).coerceIn(top, max(bottom - h, top))
+            drawRoundRect(plateColor, Offset(left, plateTop), Size(w, h), CornerRadius(h / 2f))
+            drawText(measurer, nowText, Offset(left + padX, plateTop + padY), nowStyle)
         }
-
-        drawLine(colors.secondary, Offset(0f, yOf(90f)), Offset(plotW, yOf(90f)), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-
-        drawText(measurer, startLabel, Offset(0f, bottom + 4.dp.toPx()), labelStyle)
-        val endWidth = measurer.measure(endLabel, labelStyle).size.width
-        drawText(measurer, endLabel, Offset(plotW - endWidth, bottom + 4.dp.toPx()), labelStyle)
+        if (projected) {
+            Text(
+                stringResource(R.string.battery_remaining, durationText(remainingMs)),
+                color = colors.secondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LegendItem(level, stringResource(R.string.battery_legend_battery_level))
+            if (projected) LegendItem(level.copy(alpha = 0.35f), stringResource(R.string.battery_legend_estimate))
+        }
     }
 }
 

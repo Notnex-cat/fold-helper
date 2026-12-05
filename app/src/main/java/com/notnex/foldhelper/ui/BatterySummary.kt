@@ -1,9 +1,6 @@
 package com.notnex.foldhelper.ui
 
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,7 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.BatteryAppDayStore
-import com.notnex.foldhelper.BatteryBucket
 import com.notnex.foldhelper.BatteryHistoryStore
 import com.notnex.foldhelper.AppUsage
 import com.notnex.foldhelper.BatteryUsage
@@ -62,43 +58,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 
 private val Gutter = 20.dp
 private const val MODE_DAILY = 0
 private const val MODE_SINCE_CHARGE = 1
-private const val BUCKET_MS = 30 * 60_000L
-
-/** Заряд и подключение зарядки сейчас; [level] -1 — система не ответила. */
-private class ChargeState(val level: Int, val plugged: Boolean)
 
 /** Данные режима «Дневное потребление»: недельный график и расход за сегодня. */
 private class DailyData(val days: List<DayHistory>, val usage: BatteryUsage?)
-
-/** Данные режима «С момента последней зарядки»; [unplugAt] -1 — отключение зарядки неизвестно. */
-private class SinceData(
-    val unplugAt: Long,
-    val unplugLevel: Int,
-    val nowMs: Long,
-    val buckets: List<BatteryBucket>,
-    val usage: BatteryUsage?,
-)
-
-private fun readCharge(context: Context): ChargeState {
-    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        ?: return ChargeState(-1, false)
-    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-    return ChargeState(
-        if (level >= 0 && scale > 0) level * 100 / scale else -1,
-        intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
-    )
-}
 
 /** Неделя и расход за день, отстоящий от сегодня на [daysAgo]. */
 private suspend fun loadDaily(context: Context, daysAgo: Int): DailyData = withContext(Dispatchers.IO) {
@@ -109,42 +78,13 @@ private suspend fun loadDaily(context: Context, daysAgo: Int): DailyData = withC
     DailyData(days, BatteryAppDayStore.loadDay(context, day.atStartOfDay(zone).toInstant().toEpochMilli()).usage)
 }
 
-private suspend fun loadSince(context: Context): SinceData = withContext(Dispatchers.IO) {
-    val cycle = BatteryHistoryStore.cycle(context)
-    val unplugAt = cycle?.unplugAt ?: -1L
-    val now = System.currentTimeMillis()
-    val usage = if (unplugAt > 0) BatteryUsageReader.load(context, unplugAt, now).usage else null
-    SinceData(unplugAt, cycle?.unplugLevel ?: -1, now, BatteryHistoryStore.read(context), usage)
-}
-
-/** Точки графика уровня: от отключения зарядки по концам полу-часовых корзин и до «сейчас». */
-private fun chargePoints(data: SinceData, currentLevel: Int): List<Pair<Long, Float>> {
-    val points = ArrayList<Pair<Long, Float>>()
-    points += data.unplugAt to data.unplugLevel.toFloat()
-    for (bucket in data.buckets) {
-        val end = minOf(bucket.start + BUCKET_MS, data.nowMs)
-        if (end > points.last().first) points += end to bucket.level.toFloat()
-    }
-    if (currentLevel >= 0) {
-        if (data.nowMs > points.last().first) points += data.nowMs to currentLevel.toFloat()
-        else points[points.lastIndex] = points.last().first to currentLevel.toFloat()
-    }
-    return points
-}
-
-/** Время для подписи оси; не сегодняшнее — с коротким днём недели. */
-private fun timeLabel(ms: Long, zone: ZoneId, locale: Locale): String {
-    val moment = Instant.ofEpochMilli(ms).atZone(zone)
-    val time = moment.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
-    return if (moment.toLocalDate() == LocalDate.now(zone)) time else moment.format(DateTimeFormatter.ofPattern("EEE", locale)) + " " + time
-}
-
 /**
  * Сводка в начале раздела «Батарея»: заряд с оценкой остатка и карточка с переключателем
- * «Дневное потребление» / «С момента последней зарядки». [openDetails] открывает подробный экран.
+ * «Дневное потребление» / «С момента последней зарядки». [openDetails] открывает подробный экран по дням,
+ * [openSince] — страницу «С момента последней зарядки».
  */
 @Composable
-internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
+internal fun BatterySummary(refresh: Int, openDetails: () -> Unit, openSince: () -> Unit) {
     val context = LocalContext.current.applicationContext
     var mode by remember { mutableIntStateOf(prefs(context).getInt(Key.BATTERY_SUMMARY_MODE, MODE_DAILY)) }
     var charge by remember { mutableStateOf<ChargeState?>(null) }
@@ -155,10 +95,14 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
     var dailyAgo by remember { mutableIntStateOf(0) }
     // Приложение, чья статистика открыта в шторке
     var sheet by remember { mutableStateOf<Pair<AppUsage, BatteryUsage>?>(null) }
-    // Подробности открываются на том же дне, что выбран в сводке
-    val openDay = {
-        pendingUsageDay = if (mode == MODE_DAILY) dailyAgo else 0
-        openDetails()
+    // Подробности открываются на том же дне, что выбран в сводке; в режиме «с последней зарядки» — своя страница
+    val openPage = {
+        if (mode == MODE_DAILY) {
+            pendingUsageDay = dailyAgo
+            openDetails()
+        } else {
+            openSince()
+        }
     }
     // refresh, для которого история уже снята: при смене режима её заново снимать не нужно
     val synced = remember { intArrayOf(-1) }
@@ -198,10 +142,10 @@ internal fun BatterySummary(refresh: Int, openDetails: () -> Unit) {
         // Как у Samsung: верх карточки (график и «Использование аккумулятора») открывает подробности без подсветки,
         // столбики недели выбирают день, а приложение открывает свою статистику
         val onApp: (AppUsage, BatteryUsage) -> Unit = { app, usage -> sheet = app to usage }
-        if (mode == MODE_DAILY) DailyBody(daily, dailyAgo, openDay, onApp) { dailyAgo = it }
-        else SinceBody(since, charge, remaining, openDay, onApp)
+        if (mode == MODE_DAILY) DailyBody(daily, dailyAgo, openPage, onApp) { dailyAgo = it }
+        else SinceBody(since, charge, remaining, openPage, onApp)
         RowDivider()
-        ActionRow(stringResource(R.string.battery_view_details), onClick = openDay)
+        ActionRow(stringResource(R.string.battery_view_details), onClick = openPage)
     }
 
     sheet?.let { (app, usage) ->
@@ -352,51 +296,27 @@ private fun SinceBody(
         Loading(360.dp)
         return
     }
-    val colors = LocalOneColors.current
-    val plugged = charge?.plugged == true
-    if (data.unplugAt <= 0 && !plugged) {
+    if (data.unplugAt <= 0 && charge?.plugged != true) {
         InfoRow(stringResource(R.string.battery_history_empty))
         return
     }
-    Column(Modifier.fillMaxWidth().quietClick(openDetails)) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 16.dp)) {
-        if (data.unplugAt > 0 && data.unplugLevel >= 0) {
-            Text(stringResource(R.string.battery_last_charge_level, data.unplugLevel), color = colors.text, fontSize = 17.sp)
-        }
-        Text(
-            if (plugged) stringResource(R.string.battery_charging)
-            else stringResource(R.string.battery_charge_stopped, durationText(data.nowMs - data.unplugAt)),
-            color = colors.secondary,
-            fontSize = 15.sp,
-        )
-    }
-    if (data.unplugAt > 0 && data.unplugLevel >= 0) {
-        val zone = ZoneId.systemDefault()
-        val locale = LocalConfiguration.current.locales[0]
-        val points = chargePoints(data, charge?.level ?: -1)
-        // Оценка системы — до полного разряда; на зарядке оценка относится к зарядке, проекции разряда нет
-        val end = if (!plugged && remaining > 0) data.nowMs + remaining else data.nowMs
-        ChartBox {
-            ChargeChart(
-                points = points,
-                startMs = data.unplugAt,
-                nowMs = data.nowMs,
-                endMs = end,
-                startLabel = timeLabel(data.unplugAt, zone, locale),
-                endLabel = timeLabel(end, zone, locale),
-            )
-        }
-    }
-    }
-    data.usage?.let { UsageSummary(it, openDetails, onApp) }
+    Column(Modifier.fillMaxWidth().quietClick(openDetails)) { SinceOverview(data, charge, remaining) }
+    // Итог «Использовано N %» уже в заголовке обзора: повторять его над приложениями не нужно
+    data.usage?.let { UsageSummary(it, openDetails, onApp, showTotal = false) }
 }
 
 /** «Использование аккумулятора: N %» и три самых прожорливых приложения. */
 @Composable
-private fun UsageSummary(usage: BatteryUsage, openDetails: () -> Unit, onApp: (AppUsage, BatteryUsage) -> Unit) {
+private fun UsageSummary(
+    usage: BatteryUsage,
+    openDetails: () -> Unit,
+    onApp: (AppUsage, BatteryUsage) -> Unit,
+    showTotal: Boolean = true,
+) {
     val colors = LocalOneColors.current
     RowDivider()
-    Text(
+    if (!showTotal) Spacer(Modifier.height(10.dp))
+    else Text(
         stringResource(R.string.battery_summary_used, usage.dischargePercent),
         color = colors.text,
         fontSize = 17.sp,

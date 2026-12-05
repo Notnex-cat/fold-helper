@@ -172,7 +172,7 @@ internal fun BatterySection(state: UiState, refresh: Int, actions: Actions, open
         health = BatteryHealth.read(context, force = true)
         BatteryWidget.refresh(context)
     }
-    BatterySummary(refresh) { openSection(Section.BATTERY_USAGE) }
+    BatterySummary(refresh, { openSection(Section.BATTERY_USAGE) }, { openSection(Section.BATTERY_SINCE) })
     Spacer(Modifier.height(12.dp))
     OneCard {
         SwitchRow(
