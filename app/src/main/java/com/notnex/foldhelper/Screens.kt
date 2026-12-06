@@ -5,6 +5,8 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
@@ -22,6 +24,8 @@ object Screens {
 
     /** Последний замеченный DPI экрана: подставляется в поле, пока этот экран выключен. */
     fun noteDpi(context: Context, screen: String) {
+        // Пока плотность «встряхнута», текущее значение временное: за настоящее его запоминать нельзя
+        if (kicking) return
         try {
             prefs(context).edit().putInt(seenDpiKey(screen), Density.current()).apply()
         } catch (e: Exception) {
@@ -83,7 +87,7 @@ object Screens {
     fun mode(context: Context): Display.Mode =
         context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
 
-    fun sync(context: Context) {
+    fun sync(context: Context, fromJob: Boolean = false) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (!isOn(context)) {
             scheduler.cancel(JOB_SCREEN)
@@ -91,7 +95,7 @@ object Screens {
             return
         }
         apply(context, force = false)
-        schedule(context)
+        schedule(context, fromJob)
         apply(context, force = false)
     }
 
@@ -110,7 +114,9 @@ object Screens {
         noteDpi(context, screen)
 
         val dpi = prefs.getInt(dpiKey(screen), 0)
-        if (dpi > 0) setDensity(dpi)
+        if (dpi > 0) {
+            if (!force && previous != null && densityIs(dpi)) kickDensity(context, screen, dpi) else setDensity(dpi)
+        }
         val brightness = prefs.getInt(brightnessKey(screen), 0)
         if (brightness > 0 && Settings.System.canWrite(context)) {
             Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
@@ -213,21 +219,67 @@ object Screens {
         false
     }
 
+    private fun densityIs(dpi: Int): Boolean = try {
+        Density.current() == dpi
+    } catch (e: Exception) {
+        Log.e(TAG, "density read failed", e)
+        false
+    }
+
+    /** Идёт «встряска» плотности: Density.current() сейчас временный, noteDpi его не запоминает. */
+    @Volatile
+    private var kicking = false
+
+    private const val KICK_DELAY_MS = 300L
+    private const val KICK_MAX_DPI = 640
+
+    /**
+     * При складывании Samsung сам возвращает экрану его плотность, поэтому setDensity ничего не пишет,
+     * но шторка остаётся в масштабе другого экрана. Помогает только смена значения: ставим dpi±1 и через
+     * паузу возвращаем dpi (без sleep: вызов идёт с главного потока).
+     */
+    private fun kickDensity(context: Context, screen: String, dpi: Int) {
+        val temporary = if (dpi >= KICK_MAX_DPI) dpi - 1 else dpi + 1
+        kicking = true
+        try {
+            Density.set(temporary)
+        } catch (e: Exception) {
+            kicking = false
+            Log.e(TAG, "density $temporary failed", e)
+            return
+        }
+        Log.i(TAG, "screen $screen: density kick $dpi")
+        Handler(Looper.getMainLooper()).postDelayed({
+            try {
+                // Экран успели сменить ещё раз: плотность вернёт apply нового экрана
+                if (current(context) == screen) Density.set(dpi)
+            } catch (e: Exception) {
+                Log.e(TAG, "density $dpi failed", e)
+            } finally {
+                kicking = false
+            }
+        }, KICK_DELAY_MS)
+    }
+
     // Эти настройки система переписывает при смене экрана (проверено на SM-F966B)
-    private fun schedule(context: Context) {
+    private fun schedule(context: Context, fromJob: Boolean) {
+        val scheduler = context.getSystemService(JobScheduler::class.java)
+        // Повторная постановка заменяет ждущее задание и теряет уже сработавший триггер (экран не применится).
+        // Из самого задания перепланируем всегда: во время onStartJob оно ещё числится pending.
+        if (!fromJob && scheduler.getPendingJob(JOB_SCREEN) != null) return
         val uris = listOf(
             Settings.Global.getUriFor("sem_task_bar_available"),
             Settings.Secure.getUriFor("bottom_gesture_inset_scale"),
             Settings.Secure.getUriFor("back_gesture_inset_scale_right"),
         )
         val job = contentTriggerJob(context, JOB_SCREEN, ScreenJobService::class.java, uris)
-        context.getSystemService(JobScheduler::class.java).schedule(job)
+        scheduler.schedule(job)
     }
 }
 
 class ScreenJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        Screens.sync(this)
+        Screens.sync(this, fromJob = true)
         return false
     }
 
