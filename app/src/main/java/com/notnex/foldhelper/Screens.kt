@@ -105,7 +105,6 @@ object Screens {
         // Яркость у телефона одна на оба экрана: пока не применили свою, это ещё яркость прежнего экрана
         if (!force && previous != null) {
             captureBrightness(context, previous)
-            captureRotation(context, previous)
             captureFont(context, previous)
         }
         noteDpi(context, screen)
@@ -174,7 +173,6 @@ object Screens {
         val screen = current(context)
         if (prefs(context).getString(Key.LAST_SCREEN, null) == screen) {
             captureBrightness(context, screen)
-            captureRotation(context, screen)
             captureFont(context, screen)
         }
     }
@@ -189,16 +187,8 @@ object Screens {
         Log.i(TAG, "screen $screen: font scale taken from system = $font")
     }
 
-    /** Запоминает автоповорот, переключённый из шторки, если для экрана выбрано «Вкл» или «Выкл». */
-    private fun captureRotation(context: Context, screen: String) {
-        val prefs = prefs(context)
-        if (!isOn(context) || !prefs.contains(rotationKey(screen))) return
-        val rotation = Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0)
-            .coerceIn(0, 1)
-        if (prefs.getInt(rotationKey(screen), -1) == rotation) return
-        prefs.edit().putInt(rotationKey(screen), rotation).apply()
-        Log.i(TAG, "screen $screen: auto-rotate taken from system = $rotation")
-    }
+    // Автоповорот из системы не запоминаем: его переключает и сама система (пакет android при складывании),
+    // и такое включение тихо становилось настройкой экрана. Меняется только в приложении
 
     /** Запоминает текущую яркость для экрана, если у него включена «Своя яркость» и автояркость выключена. */
     private fun captureBrightness(context: Context, screen: String) {
