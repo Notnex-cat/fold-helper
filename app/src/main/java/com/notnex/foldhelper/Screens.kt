@@ -7,6 +7,7 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
@@ -69,6 +70,8 @@ object Screens {
     }
 
     private const val FONT_EPSILON = 0.001f
+    /** Сколько после применения экрана возвращаем свой автоповорот, если система его перезаписала. */
+    private const val ROTATION_GUARD_MS = 5000L
     private const val MIN_REFRESH_RATE = "min_refresh_rate"
     private const val PEAK_REFRESH_RATE = "peak_refresh_rate"
 
@@ -105,7 +108,10 @@ object Screens {
         val prefs = prefs(context)
         val screen = current(context)
         val previous = prefs.getString(Key.LAST_SCREEN, null)
-        if (!force && previous == screen) return
+        if (!force && previous == screen) {
+            reassertRotation(context, screen)
+            return
+        }
         // Яркость у телефона одна на оба экрана: пока не применили свою, это ещё яркость прежнего экрана
         if (!force && previous != null) {
             captureBrightness(context, previous)
@@ -136,8 +142,26 @@ object Screens {
         applyRefresh(context, screen)
         // Метку экрана пишем в конце: если Samsung убьёт процесс посреди применения (kill all background на загрузке),
         // следующая синхронизация применит экран заново, а не сочтёт его уже применённым
-        prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
+        prefs.edit().putString(Key.LAST_SCREEN, screen).putLong(Key.LAST_APPLY_AT, SystemClock.elapsedRealtime()).apply()
         Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
+    }
+
+    /**
+     * Samsung хранит автоповорот отдельно для каждого экрана и восстанавливает свой уже после нас, перетирая записанное в apply.
+     * Поэтому сразу после применения экрана возвращаем своё значение; позже ручные переключения из шторки не трогаем.
+     */
+    private fun reassertRotation(context: Context, screen: String) {
+        val prefs = prefs(context)
+        val appliedAt = prefs.getLong(Key.LAST_APPLY_AT, -1L)
+        val elapsed = SystemClock.elapsedRealtime() - appliedAt
+        // Ключа нет или время «из будущего» (после перезагрузки): окно защиты не действует
+        if (appliedAt < 0 || elapsed < 0 || elapsed >= ROTATION_GUARD_MS) return
+        if (!prefs.contains(rotationKey(screen)) || !Settings.System.canWrite(context)) return
+        val value = prefs.getInt(rotationKey(screen), 0)
+        val resolver = context.contentResolver
+        if (Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, -1) == value) return
+        Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, value)
+        Log.i(TAG, "screen $screen: rotation restored $value")
     }
 
     /** Пределы частоты: ставим только выбранные у этого экрана, а «Авто» снимаем, только если значение поставили сами. */
@@ -271,6 +295,7 @@ object Screens {
             Settings.Global.getUriFor("sem_task_bar_available"),
             Settings.Secure.getUriFor("bottom_gesture_inset_scale"),
             Settings.Secure.getUriFor("back_gesture_inset_scale_right"),
+            Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
         )
         val job = contentTriggerJob(context, JOB_SCREEN, ScreenJobService::class.java, uris)
         scheduler.schedule(job)
