@@ -215,7 +215,7 @@ private fun DpiControls(screen: String, state: UiState, actions: Actions) {
                 ),
             ),
             cursorBrush = SolidColor(colors.control),
-            modifier = Modifier.width(72.dp).clip(RoundedCornerShape(14.dp))
+            modifier = Modifier.focusOnTap().width(72.dp).clip(RoundedCornerShape(14.dp))
                 .background(colors.field).padding(vertical = 4.dp),
         )
         Spacer(Modifier.width(10.dp))

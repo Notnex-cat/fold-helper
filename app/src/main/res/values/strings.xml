@@ -207,8 +207,12 @@
     <string name="battery_mode_daily">Daily usage</string>
     <string name="battery_mode_since_charge">Since last charge</string>
     <string name="battery_summary_used">Battery usage: %1$d %%</string>
-    <string name="battery_last_charge_level">Last charge level: %1$d %%</string>
-    <string name="battery_charge_stopped">Charging stopped %1$s ago</string>
+    <string name="battery_since_used">Used %1$d%% in %2$s</string>
+    <string name="battery_since_screen_on">Screen on: %1$s</string>
+    <string name="battery_since_screen_off">Screen off: %1$s</string>
+    <string name="battery_since_apps">Usage by apps and features</string>
+    <string name="battery_legend_battery_level">Battery level</string>
+    <string name="battery_legend_estimate">Estimated battery level</string>
     <string name="battery_charging">Charging</string>
     <string name="battery_view_details">View details</string>
     <string name="battery_two_parts">%1$s · %2$s</string>

@@ -543,7 +543,9 @@ object BatteryUsageReader {
                     .map { (id, v) -> ComponentUsage(id, power.componentLabels(id) ?: id.toString(), v[0], v[1].toLong()) }
                     .sortedByDescending { it.mah },
             )
-        }.filter { it.totalMah >= MIN_MAH }.sortedByDescending { it.totalMah }
+        // Системные uid (< 10000: ядро, system_server, аудио, камера…) Samsung в списке не показывает вовсе;
+        // сложенные в одну строку, они всегда выходили в топ. В расход экранов они по-прежнему входят через appsOn
+        }.filter { it.totalMah >= MIN_MAH && !it.system }.sortedByDescending { it.totalMah }
 
         // То, что устройство потратило при включённом экране, но не записало на приложения, делится по времени экранов
         val rest = maxOf(power.deviceOn - appsOn, 0.0)

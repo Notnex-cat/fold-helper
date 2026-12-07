@@ -180,9 +180,10 @@ enum class Section(@StringRes val title: Int, val icon: Int, val tint: Long) {
     BATTERY(R.string.section_battery, R.drawable.ic_cat_battery, 0xFF34B78F),
 
     /** Подстраница раздела «Аккумулятор»: в списке разделов не показывается, назад ведёт в родителя. */
-    BATTERY_USAGE(R.string.section_battery_usage, R.drawable.ic_cat_battery, 0xFF34B78F);
+    BATTERY_USAGE(R.string.section_battery_usage, R.drawable.ic_cat_battery, 0xFF34B78F),
+    BATTERY_SINCE(R.string.battery_mode_since_charge, R.drawable.ic_cat_battery, 0xFF34B78F);
 
-    val parent: Section? get() = if (this == BATTERY_USAGE) BATTERY else null
+    val parent: Section? get() = if (this == BATTERY_USAGE || this == BATTERY_SINCE) BATTERY else null
 }
 
 /** С этой ширины список разделов и открытый раздел стоят рядом, как в настройках на внутреннем экране. */
@@ -493,6 +494,7 @@ private fun SectionPane(
         Section.NETWORK -> NetworkSection(modifier, state, actions)
         Section.APPS -> AppsSection(modifier, state, actions)
         Section.BATTERY_USAGE -> BatteryUsageSection(modifier, state, refresh)
+        Section.BATTERY_SINCE -> BatterySinceSection(modifier, refresh)
         else -> Pane(modifier) { SectionContent(section, state, refresh, actions, openSection) }
     }
 }
@@ -551,7 +553,7 @@ private fun summary(section: Section, state: UiState): String {
         Section.BATTERY ->
             stringResource(if (state.passThrough) R.string.summary_battery_pass_through else R.string.summary_battery)
         // В списке разделов не показывается
-        Section.BATTERY_USAGE -> ""
+        Section.BATTERY_USAGE, Section.BATTERY_SINCE -> ""
     }
 }
 
@@ -567,7 +569,7 @@ private fun SectionContent(section: Section, state: UiState, refresh: Int, actio
         Section.LINKS -> LinksSection(state, actions)
         Section.FILES -> FilesSection(state, actions)
         // Рисуются в SectionPane, на LazyColumn
-        Section.NETWORK, Section.APPS, Section.BATTERY_USAGE -> Unit
+        Section.NETWORK, Section.APPS, Section.BATTERY_USAGE, Section.BATTERY_SINCE -> Unit
         Section.BATTERY -> BatterySection(state, refresh, actions, openSection)
     }
 }

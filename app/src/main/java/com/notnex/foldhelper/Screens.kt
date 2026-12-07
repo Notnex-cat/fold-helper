@@ -5,6 +5,9 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
@@ -22,6 +25,8 @@ object Screens {
 
     /** Последний замеченный DPI экрана: подставляется в поле, пока этот экран выключен. */
     fun noteDpi(context: Context, screen: String) {
+        // Пока плотность «встряхнута», текущее значение временное: за настоящее его запоминать нельзя
+        if (kicking) return
         try {
             prefs(context).edit().putInt(seenDpiKey(screen), Density.current()).apply()
         } catch (e: Exception) {
@@ -65,6 +70,8 @@ object Screens {
     }
 
     private const val FONT_EPSILON = 0.001f
+    /** Сколько после применения экрана возвращаем свой автоповорот, если система его перезаписала. */
+    private const val ROTATION_GUARD_MS = 5000L
     private const val MIN_REFRESH_RATE = "min_refresh_rate"
     private const val PEAK_REFRESH_RATE = "peak_refresh_rate"
 
@@ -83,7 +90,7 @@ object Screens {
     fun mode(context: Context): Display.Mode =
         context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
 
-    fun sync(context: Context) {
+    fun sync(context: Context, fromJob: Boolean = false) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (!isOn(context)) {
             scheduler.cancel(JOB_SCREEN)
@@ -91,7 +98,7 @@ object Screens {
             return
         }
         apply(context, force = false)
-        schedule(context)
+        schedule(context, fromJob)
         apply(context, force = false)
     }
 
@@ -101,17 +108,21 @@ object Screens {
         val prefs = prefs(context)
         val screen = current(context)
         val previous = prefs.getString(Key.LAST_SCREEN, null)
-        if (!force && previous == screen) return
+        if (!force && previous == screen) {
+            reassertRotation(context, screen)
+            return
+        }
         // Яркость у телефона одна на оба экрана: пока не применили свою, это ещё яркость прежнего экрана
         if (!force && previous != null) {
             captureBrightness(context, previous)
-            captureRotation(context, previous)
             captureFont(context, previous)
         }
         noteDpi(context, screen)
 
         val dpi = prefs.getInt(dpiKey(screen), 0)
-        if (dpi > 0) setDensity(dpi)
+        if (dpi > 0) {
+            if (!force && previous != null && densityIs(dpi)) kickDensity(context, screen, dpi) else setDensity(dpi)
+        }
         val brightness = prefs.getInt(brightnessKey(screen), 0)
         if (brightness > 0 && Settings.System.canWrite(context)) {
             Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
@@ -131,8 +142,26 @@ object Screens {
         applyRefresh(context, screen)
         // Метку экрана пишем в конце: если Samsung убьёт процесс посреди применения (kill all background на загрузке),
         // следующая синхронизация применит экран заново, а не сочтёт его уже применённым
-        prefs.edit().putString(Key.LAST_SCREEN, screen).apply()
+        prefs.edit().putString(Key.LAST_SCREEN, screen).putLong(Key.LAST_APPLY_AT, SystemClock.elapsedRealtime()).apply()
         Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
+    }
+
+    /**
+     * Samsung хранит автоповорот отдельно для каждого экрана и восстанавливает свой уже после нас, перетирая записанное в apply.
+     * Поэтому сразу после применения экрана возвращаем своё значение; позже ручные переключения из шторки не трогаем.
+     */
+    private fun reassertRotation(context: Context, screen: String) {
+        val prefs = prefs(context)
+        val appliedAt = prefs.getLong(Key.LAST_APPLY_AT, -1L)
+        val elapsed = SystemClock.elapsedRealtime() - appliedAt
+        // Ключа нет или время «из будущего» (после перезагрузки): окно защиты не действует
+        if (appliedAt < 0 || elapsed < 0 || elapsed >= ROTATION_GUARD_MS) return
+        if (!prefs.contains(rotationKey(screen)) || !Settings.System.canWrite(context)) return
+        val value = prefs.getInt(rotationKey(screen), 0)
+        val resolver = context.contentResolver
+        if (Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, -1) == value) return
+        Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, value)
+        Log.i(TAG, "screen $screen: rotation restored $value")
     }
 
     /** Пределы частоты: ставим только выбранные у этого экрана, а «Авто» снимаем, только если значение поставили сами. */
@@ -174,7 +203,6 @@ object Screens {
         val screen = current(context)
         if (prefs(context).getString(Key.LAST_SCREEN, null) == screen) {
             captureBrightness(context, screen)
-            captureRotation(context, screen)
             captureFont(context, screen)
         }
     }
@@ -189,16 +217,8 @@ object Screens {
         Log.i(TAG, "screen $screen: font scale taken from system = $font")
     }
 
-    /** Запоминает автоповорот, переключённый из шторки, если для экрана выбрано «Вкл» или «Выкл». */
-    private fun captureRotation(context: Context, screen: String) {
-        val prefs = prefs(context)
-        if (!isOn(context) || !prefs.contains(rotationKey(screen))) return
-        val rotation = Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0)
-            .coerceIn(0, 1)
-        if (prefs.getInt(rotationKey(screen), -1) == rotation) return
-        prefs.edit().putInt(rotationKey(screen), rotation).apply()
-        Log.i(TAG, "screen $screen: auto-rotate taken from system = $rotation")
-    }
+    // Автоповорот из системы не запоминаем: его переключает и сама система (пакет android при складывании),
+    // и такое включение тихо становилось настройкой экрана. Меняется только в приложении
 
     /** Запоминает текущую яркость для экрана, если у него включена «Своя яркость» и автояркость выключена. */
     private fun captureBrightness(context: Context, screen: String) {
@@ -223,21 +243,68 @@ object Screens {
         false
     }
 
+    private fun densityIs(dpi: Int): Boolean = try {
+        Density.current() == dpi
+    } catch (e: Exception) {
+        Log.e(TAG, "density read failed", e)
+        false
+    }
+
+    /** Идёт «встряска» плотности: Density.current() сейчас временный, noteDpi его не запоминает. */
+    @Volatile
+    private var kicking = false
+
+    private const val KICK_DELAY_MS = 300L
+    private const val KICK_MAX_DPI = 640
+
+    /**
+     * При складывании Samsung сам возвращает экрану его плотность, поэтому setDensity ничего не пишет,
+     * но шторка остаётся в масштабе другого экрана. Помогает только смена значения: ставим dpi±1 и через
+     * паузу возвращаем dpi (без sleep: вызов идёт с главного потока).
+     */
+    private fun kickDensity(context: Context, screen: String, dpi: Int) {
+        val temporary = if (dpi >= KICK_MAX_DPI) dpi - 1 else dpi + 1
+        kicking = true
+        try {
+            Density.set(temporary)
+        } catch (e: Exception) {
+            kicking = false
+            Log.e(TAG, "density $temporary failed", e)
+            return
+        }
+        Log.i(TAG, "screen $screen: density kick $dpi")
+        Handler(Looper.getMainLooper()).postDelayed({
+            try {
+                // Экран успели сменить ещё раз: плотность вернёт apply нового экрана
+                if (current(context) == screen) Density.set(dpi)
+            } catch (e: Exception) {
+                Log.e(TAG, "density $dpi failed", e)
+            } finally {
+                kicking = false
+            }
+        }, KICK_DELAY_MS)
+    }
+
     // Эти настройки система переписывает при смене экрана (проверено на SM-F966B)
-    private fun schedule(context: Context) {
+    private fun schedule(context: Context, fromJob: Boolean) {
+        val scheduler = context.getSystemService(JobScheduler::class.java)
+        // Повторная постановка заменяет ждущее задание и теряет уже сработавший триггер (экран не применится).
+        // Из самого задания перепланируем всегда: во время onStartJob оно ещё числится pending.
+        if (!fromJob && scheduler.getPendingJob(JOB_SCREEN) != null) return
         val uris = listOf(
             Settings.Global.getUriFor("sem_task_bar_available"),
             Settings.Secure.getUriFor("bottom_gesture_inset_scale"),
             Settings.Secure.getUriFor("back_gesture_inset_scale_right"),
+            Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
         )
         val job = contentTriggerJob(context, JOB_SCREEN, ScreenJobService::class.java, uris)
-        context.getSystemService(JobScheduler::class.java).schedule(job)
+        scheduler.schedule(job)
     }
 }
 
 class ScreenJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        Screens.sync(this)
+        Screens.sync(this, fromJob = true)
         return false
     }
 

@@ -7,6 +7,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,13 +35,21 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -170,6 +180,26 @@ fun ExpandRow(title: String, subtitle: String?, expanded: Boolean, onClick: () -
     }
 }
 
+/**
+ * Поле получает фокус только после касания пальцем. Без этого после поворота экрана активность
+ * пересоздаётся, Compose сам отдаёт фокус первому полю ввода, и выезжает клавиатура.
+ * Ставить в modifier самого текстового поля: focusProperties действует на его внутреннюю фокус-цель.
+ * Флаг взводится в проходе Initial, раньше, чем поле запросит фокус по касанию, а сбрасывается при
+ * потере фокуса (и при пересоздании окна, поэтому после поворота поле снова «закрыто»).
+ */
+internal fun Modifier.focusOnTap(): Modifier = composed {
+    var armed by remember { mutableStateOf(false) }
+    this
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                armed = true
+            }
+        }
+        .focusProperties { canFocus = armed }
+        .onFocusChanged { if (!it.hasFocus && !it.isFocused) armed = false }
+}
+
 /** Поле поиска в стиле One UI: скруглённая плашка с подсказкой и крестиком очистки. */
 @Composable
 fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
@@ -189,7 +219,7 @@ fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
                 singleLine = true,
                 textStyle = TextStyle(color = colors.text, fontSize = 17.sp),
                 cursorBrush = SolidColor(colors.control),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusOnTap(),
             )
         }
         if (value.isNotEmpty()) {

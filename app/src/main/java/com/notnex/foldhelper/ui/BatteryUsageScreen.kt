@@ -385,7 +385,7 @@ internal fun AppUsageValue(app: AppUsage, usage: BatteryUsage) {
 
 /** Строка приложения; по нажатию открывается лист с подробностями. */
 @Composable
-private fun AppUsageRow(app: AppUsage, usage: BatteryUsage, onClick: () -> Unit) {
+internal fun AppUsageRow(app: AppUsage, usage: BatteryUsage, onClick: () -> Unit) {
     val colors = LocalOneColors.current
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
