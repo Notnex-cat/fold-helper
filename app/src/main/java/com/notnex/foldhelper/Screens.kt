@@ -72,6 +72,8 @@ object Screens {
     private const val FONT_EPSILON = 0.001f
     /** Сколько после применения экрана возвращаем свой автоповорот, если система его перезаписала. */
     private const val ROTATION_GUARD_MS = 5000L
+    /** Через сколько после применения экрана перепроверяем автоповорот; каждое значение должно быть меньше ROTATION_GUARD_MS. */
+    private val ROTATION_RECHECK_MS = longArrayOf(1000L, 3000L)
     private const val MIN_REFRESH_RATE = "min_refresh_rate"
     private const val PEAK_REFRESH_RATE = "peak_refresh_rate"
 
@@ -110,6 +112,14 @@ object Screens {
         val previous = prefs.getString(Key.LAST_SCREEN, null)
         if (!force && previous == screen) {
             reassertRotation(context, screen)
+            Log.d(TAG, "screen $screen: unchanged")
+            // Встряска плотности могла оборваться вместе с процессом: доделываем её
+            val pendingAt = prefs.getLong(Key.LAST_APPLY_AT, -1L)
+            if (prefs.getInt(Key.PENDING_DPI, 0) > 0) {
+                val wait = (KICK_DELAY_MS - (SystemClock.elapsedRealtime() - pendingAt)).coerceIn(0L, KICK_DELAY_MS)
+                val app = context.applicationContext
+                Handler(Looper.getMainLooper()).postDelayed({ restorePendingDpi(app, screen) }, wait)
+            }
             return
         }
         // Яркость у телефона одна на оба экрана: пока не применили свою, это ещё яркость прежнего экрана
@@ -120,9 +130,6 @@ object Screens {
         noteDpi(context, screen)
 
         val dpi = prefs.getInt(dpiKey(screen), 0)
-        if (dpi > 0) {
-            if (!force && previous != null && densityIs(dpi)) kickDensity(context, screen, dpi) else setDensity(dpi)
-        }
         val brightness = prefs.getInt(brightnessKey(screen), 0)
         if (brightness > 0 && Settings.System.canWrite(context)) {
             Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
@@ -134,16 +141,43 @@ object Screens {
                 Settings.System.putFloat(context.contentResolver, Settings.System.FONT_SCALE, font)
             }
         }
+        var rotationWritten = false
         if (prefs.contains(rotationKey(screen)) && Settings.System.canWrite(context)) {
             Settings.System.putInt(
                 context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, prefs.getInt(rotationKey(screen), 0),
             )
+            rotationWritten = true
         }
         applyRefresh(context, screen)
-        // Метку экрана пишем в конце: если Samsung убьёт процесс посреди применения (kill all background на загрузке),
-        // следующая синхронизация применит экран заново, а не сочтёт его уже применённым
-        prefs.edit().putString(Key.LAST_SCREEN, screen).putLong(Key.LAST_APPLY_AT, SystemClock.elapsedRealtime()).apply()
+        // Метку пишем до плотности и синхронно: смена плотности убивает процесс (targetSdk < 24, kill all background
+        // except), и после неё записать уже ничего не успеем. Незавершённую встряску доделывает PENDING_DPI
+        prefs.edit().putString(Key.LAST_SCREEN, screen).putLong(Key.LAST_APPLY_AT, SystemClock.elapsedRealtime()).commit()
         Log.i(TAG, "screen $screen: dpi=$dpi brightness=$brightness")
+        if (!force && rotationWritten) scheduleRotationRecheck(context, screen)
+        // Плотность последним шагом: сразу после неё процесс может умереть
+        if (dpi > 0) {
+            if (!force && previous != null && densityIs(dpi)) kickDensity(context, screen, dpi) else setDensity(dpi)
+        }
+    }
+
+    /**
+     * Samsung при смене экрана пишет автоповорот дважды подряд (за ~5 мс), и вторая запись приходит раньше, чем
+     * задание перепланируется: триггер её не видит, и в системе остаётся значение Samsung. Поэтому проверяем сами
+     * через паузу. LAST_APPLY_AT к этому времени уже записан, а 3 с укладываются в ROTATION_GUARD_MS.
+     */
+    private fun scheduleRotationRecheck(context: Context, screen: String) {
+        val app = context.applicationContext
+        val handler = Handler(Looper.getMainLooper())
+        for (delay in ROTATION_RECHECK_MS) {
+            handler.postDelayed({
+                try {
+                    // Экран успели сменить ещё раз: автоповорот вернёт apply нового экрана
+                    if (current(app) == screen) reassertRotation(app, screen)
+                } catch (e: Exception) {
+                    Log.e(TAG, "rotation recheck failed", e)
+                }
+            }, delay)
+        }
     }
 
     /**
@@ -265,24 +299,39 @@ object Screens {
     private fun kickDensity(context: Context, screen: String, dpi: Int) {
         val temporary = if (dpi >= KICK_MAX_DPI) dpi - 1 else dpi + 1
         kicking = true
+        // Запоминаем целевую плотность до временной: если процесс убьют, её вернёт restorePendingDpi
+        prefs(context).edit().putInt(Key.PENDING_DPI, dpi).commit()
+        Log.i(TAG, "screen $screen: density kick $dpi")
         try {
             Density.set(temporary)
         } catch (e: Exception) {
+            prefs(context).edit().remove(Key.PENDING_DPI).commit()
             kicking = false
             Log.e(TAG, "density $temporary failed", e)
             return
         }
-        Log.i(TAG, "screen $screen: density kick $dpi")
-        Handler(Looper.getMainLooper()).postDelayed({
-            try {
-                // Экран успели сменить ещё раз: плотность вернёт apply нового экрана
-                if (current(context) == screen) Density.set(dpi)
-            } catch (e: Exception) {
-                Log.e(TAG, "density $dpi failed", e)
-            } finally {
-                kicking = false
+        val appContext = context.applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({ restorePendingDpi(appContext, screen) }, KICK_DELAY_MS)
+    }
+
+    /** Доделывает встряску плотности: процесс мог быть убит сразу после временного значения. */
+    private fun restorePendingDpi(context: Context, screen: String) {
+        val prefs = prefs(context)
+        val target = prefs.getInt(Key.PENDING_DPI, 0)
+        if (target <= 0) return
+        prefs.edit().remove(Key.PENDING_DPI).commit()
+        try {
+            // Экран успели сменить ещё раз: плотность вернёт apply нового экрана
+            if (current(context) == screen && !densityIs(target)) {
+                // Лог до записи: после неё процесс может умереть
+                Log.i(TAG, "screen $screen: density restored $target")
+                Density.set(target)
             }
-        }, KICK_DELAY_MS)
+        } catch (e: Exception) {
+            Log.e(TAG, "density $target failed", e)
+        } finally {
+            kicking = false
+        }
     }
 
     // Эти настройки система переписывает при смене экрана (проверено на SM-F966B)
@@ -296,6 +345,9 @@ object Screens {
             Settings.Secure.getUriFor("bottom_gesture_inset_scale"),
             Settings.Secure.getUriFor("back_gesture_inset_scale_right"),
             Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
+            // WM пишет его при каждой нашей записи плотности; после убийства процесса задание перезапустит нас,
+            // и restorePendingDpi доделает встряску
+            Settings.Secure.getUriFor("display_density_forced"),
         )
         val job = contentTriggerJob(context, JOB_SCREEN, ScreenJobService::class.java, uris)
         scheduler.schedule(job)

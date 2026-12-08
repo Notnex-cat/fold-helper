@@ -38,6 +38,8 @@ object Key {
     const val LAST_SCREEN = "last_screen"
     /** Время (elapsedRealtime) последнего применения экрана: ограничивает окно возврата автоповорота. В экспорт не входит. */
     const val LAST_APPLY_AT = "last_apply_at"
+    /** Плотность, которую надо вернуть после «встряски» (процесс могли убить на временном значении). В экспорт не входит. */
+    const val PENDING_DPI = "pending_dpi"
     /** Служебный флаг: min_refresh_rate поставило приложение, а не пользователь. В экспорт не входит. */
     const val REFRESH_FORCED = "refresh_forced"
     /** То же для peak_refresh_rate. В экспорт не входит. */

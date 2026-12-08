@@ -29,7 +29,7 @@ object Backup {
      * Очередь уходит в файл отдельными списками, а LINKS_SINCE привязан к этому телефону.
      */
     private fun portable(key: String): Boolean =
-        key != Key.LAST_SCREEN && key != Key.LAST_APPLY_AT && key != Key.LINKS_STATUS && key != Key.LINKS_SINCE &&
+        key != Key.LAST_SCREEN && key != Key.LAST_APPLY_AT && key != Key.PENDING_DPI && key != Key.LINKS_STATUS && key != Key.LINKS_SINCE &&
             key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED && key != Key.HIDDEN_ICONS &&
             !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_") && !key.startsWith("restore_") &&
             (!key.startsWith("update_") || key == Key.UPDATE_CHECK)
