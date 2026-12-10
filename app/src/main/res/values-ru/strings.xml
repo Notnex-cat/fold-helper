@@ -148,7 +148,7 @@
 
     <!-- Аккумулятор -->
     <string name="pass_through">Питание мимо аккумулятора</string>
-    <string name="pass_through_note">Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается</string>
+    <string name="pass_through_note">Пока подключён кабель, телефон работает от него, а аккумулятор не заряжается. Только по кабелю: беспроводная зарядка этот режим не поддерживает</string>
     <string name="pass_through_tile_note">Переключать прямое питание и зарядку через аккумулятор</string>
     <string name="refresh">Обновить</string>
     <string name="battery_asoc">Ёмкость (ASOC)</string>

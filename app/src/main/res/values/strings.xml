@@ -153,7 +153,7 @@
 
     <!-- Аккумулятор -->
     <string name="pass_through">Pass-through power</string>
-    <string name="pass_through_note">While the cable is connected, the phone runs from it and the battery doesn\'t charge</string>
+    <string name="pass_through_note">While the cable is connected, the phone runs from it and the battery doesn\'t charge. Cable only: wireless charging doesn\'t support this mode</string>
     <string name="pass_through_tile_note">Switch between pass-through power and charging the battery</string>
     <string name="refresh">Refresh</string>
     <string name="battery_asoc">Capacity (ASOC)</string>
