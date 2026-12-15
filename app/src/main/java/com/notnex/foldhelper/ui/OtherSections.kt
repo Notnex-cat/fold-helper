@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.BatteryHealth
 import com.notnex.foldhelper.BatteryWidget
 import com.notnex.foldhelper.CpuLimit
+import com.notnex.foldhelper.Desktop
 import com.notnex.foldhelper.DesktopActivity
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Restore
@@ -166,7 +168,9 @@ internal fun DesktopSection(state: UiState, actions: Actions) {
         ShizukuRow(state, actions)
         RowDivider()
         InfoRow(stringResource(R.string.section_desktop), stringResource(R.string.desktop_note)) {
-            PillButton(stringResource(R.string.desktop_start), filled = true) {
+            val running by Desktop.running.collectAsState()
+            // Запущенный рабочий стол подложка возвращает сама (onResume → showDesktop)
+            PillButton(stringResource(if (running) R.string.desktop_return else R.string.desktop_start), filled = true) {
                 context.startActivity(Intent(context, DesktopActivity::class.java))
             }
         }

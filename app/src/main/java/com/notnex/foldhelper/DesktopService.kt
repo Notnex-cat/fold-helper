@@ -91,7 +91,8 @@ class DesktopService : IDesktopService.Stub() {
             // Альбомному дисплею добавляется режим вдвое ниже: для режима ноутбука, переключается без пересоздания дисплея
             // width и height — размер дисплея-наложения; вторая высота чётная
             val modes = if (width > height) "${width}x$height/$dpi|${width}x${height / 2 and 1.inv()}/$dpi" else "${width}x$height/$dpi"
-            if (run("settings", "put", "global", DEVICES, "$modes,disable_window_interaction") != 0) {
+            // Без disable_window_interaction: превью рабочего стола поверх телефона можно двигать и уменьшать щипком
+            if (run("settings", "put", "global", DEVICES, modes) != 0) {
                 cleanup()
                 return -3
             }
@@ -305,7 +306,7 @@ class DesktopService : IDesktopService.Stub() {
         val value = process.inputStream.bufferedReader().readText().trim()
         process.waitFor()
         // Остаток убитой сессии (наш или Gadesk) прежним значением не считается, иначе дисплей не исчезнет
-        return value.takeUnless { it.isEmpty() || it == "null" || it.contains("disable_window_interaction") }
+        return value.takeUnless { it.isEmpty() || it == "null" || it.contains("disable_window_interaction") || OWN_SPEC.matches(it) }
     }
 
     private fun run(vararg command: String): Int =
@@ -337,6 +338,9 @@ class DesktopService : IDesktopService.Stub() {
     }
 
     private companion object {
+        /** Своя спецификация (240 dpi, один или два режима): остаток прошлой сессии, прежним значением не считается. */
+        val OWN_SPEC = Regex("""\d+x\d+/240(\|\d+x\d+/240)?""")
+
         const val DEVICES = "overlay_display_devices"
         const val ACTIVITY_TYPE_HOME = 2
         const val LAUNCHER_PACKAGE = "com.sec.android.app.launcher"
