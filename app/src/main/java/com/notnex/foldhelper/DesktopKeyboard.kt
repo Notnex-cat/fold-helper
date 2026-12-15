@@ -220,9 +220,8 @@ class DesktopKeyboard(
 
     /** Язык: подпись клавиши 🌐 (код языка) и подписи букв — крупно язык раскладки, в углу второй. Не «RU» считается английским. */
     fun setLanguage(label: String) {
-        rows.flatten().forEach {
-            if (it.globe) it.label = label else it.showLanguage(label == "RU")
-        }
+        // На 🌐 всегда значок: язык видно по подписям букв
+        rows.flatten().forEach { if (!it.globe) it.showLanguage(label == "RU") }
         invalidate()
     }
 
