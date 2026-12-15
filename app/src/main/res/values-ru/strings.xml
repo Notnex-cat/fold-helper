@@ -370,5 +370,6 @@
     <string name="desktop_laptop_hint">Клавиатура появится здесь при вводе текста</string>
     <string name="desktop_handle">Панель рабочего стола</string>
     <string name="desktop_panel_scale">Масштаб: %1$d dpi</string>
+    <string name="desktop_panel_scale_note">Применится при следующем запуске рабочего стола</string>
     <string name="desktop_stop">Стоп</string>
 </resources>

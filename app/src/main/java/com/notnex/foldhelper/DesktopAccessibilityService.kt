@@ -21,6 +21,8 @@ class DesktopAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance.value = null
+        // Окна рабочего стола принадлежали службе и уже убраны системой: сессию не оставлять без них
+        Desktop.stop()
         return super.onUnbind(intent)
     }
 

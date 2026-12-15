@@ -29,4 +29,14 @@ interface IDesktopService {
 
     // Плотность дисплея-наложения без его пересоздания (запасной путь, если приложению вызов не удался)
     void setDensity(int dpi) = 22;
+
+    // Политика клавиатуры дисплея-наложения: 0 — на нём самом, 2 — скрыта
+    void setImePolicy(int policy) = 23;
+
+    // Виртуальная HID-клавиатура (uhid); отчёт — 8 байт boot-клавиатуры: модификаторы, 0, до 6 кодов
+    void keyboardOpen() = 24;
+
+    oneway void keyboardReport(in byte[] report) = 25;
+
+    void keyboardClose() = 26;
 }

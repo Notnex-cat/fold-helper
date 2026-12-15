@@ -23,6 +23,7 @@ class DesktopService : IDesktopService.Stub() {
     @Volatile private var virtualDisplay: VirtualDisplay? = null
     @Volatile private var overlayId = -1
     @Volatile private var mirrorDpi = 0
+    @Volatile private var uhid: Uhid? = null
 
     /** Прежнее значение overlay_display_devices; null — настройки не было. */
     private var previousDevices: String? = null
@@ -159,14 +160,58 @@ class DesktopService : IDesktopService.Stub() {
         }
     }
 
-    override fun setImeOnPhone(onPhone: Boolean) {
+    override fun setImeOnPhone(onPhone: Boolean) = setImePolicy(if (onPhone) IME_FALLBACK_DISPLAY else IME_LOCAL)
+
+    override fun setImePolicy(policy: Int) {
         val id = overlayId
         if (id < 0) return
         try {
-            setDisplayImePolicy.invoke(windowManagerService, id, if (onPhone) IME_FALLBACK_DISPLAY else IME_LOCAL)
-            Log.i(TAG, "desktop: ime on phone=$onPhone")
+            setDisplayImePolicy.invoke(windowManagerService, id, policy)
+            Log.i(TAG, "desktop: ime policy=$policy")
         } catch (e: Exception) {
             Log.e(TAG, "desktop: ime policy failed", e)
+        }
+    }
+
+    override fun keyboardOpen() {
+        synchronized(lock) {
+            if (uhid != null) return
+            val device = Uhid()
+            try {
+                device.open()
+                uhid = device
+                Log.i(TAG, "desktop: keyboard opened")
+            } catch (e: Exception) {
+                Log.e(TAG, "desktop: keyboard open failed", e)
+                device.close()
+            }
+        }
+    }
+
+    override fun keyboardReport(report: ByteArray) {
+        try {
+            uhid?.input(report)
+        } catch (e: Exception) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastErrorLog > 1000) {
+                lastErrorLog = now
+                Log.e(TAG, "desktop: keyboard report failed", e)
+            }
+        }
+    }
+
+    override fun keyboardClose() {
+        synchronized(lock) { closeKeyboard() }
+    }
+
+    private fun closeKeyboard() {
+        val device = uhid ?: return
+        uhid = null
+        try {
+            device.close()
+            Log.i(TAG, "desktop: keyboard closed")
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: keyboard close failed", e)
         }
     }
 
@@ -188,6 +233,7 @@ class DesktopService : IDesktopService.Stub() {
     /** Идемпотентно: вызывается из start, stop, destroy и при гибели приложения. */
     private fun cleanup() = synchronized(lock) {
         overlayId = -1
+        closeKeyboard()
         try {
             virtualDisplay?.release()
         } catch (e: Exception) {

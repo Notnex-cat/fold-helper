@@ -47,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -64,9 +65,12 @@ object Desktop {
     private const val LAPTOP_OFF_ANGLE = 165f
     private const val LAPTOP_HOLD_MS = 400L
     private const val DEFAULT_DESKTOP_DPI = 240
+    private const val ACCESSIBILITY_RETOGGLE_MS = 300L
     private const val MIN_DESKTOP_DPI = 120
     private const val MAX_DESKTOP_DPI = 400
     private const val DPI_STEP = 10
+    private const val IME_POLICY_LOCAL = 0
+    private const val IME_POLICY_HIDE = 2
 
     private var active = false
     private var job: Job? = null
@@ -99,7 +103,12 @@ object Desktop {
 
     /** Касание, начатое при открытой панели, целиком гасится: оно закрыло панель и в рабочий стол не идёт. */
     private var swallowTouch = false
-    private var rootParams: WindowManager.LayoutParams? = null
+    private var area: View? = null
+    private var laptopRow: DesktopLaptopRow? = null
+    private var cursor: DesktopCursor? = null
+
+    /** Нижняя половина занята клавиатурой и тачпадом. */
+    private var laptopUi = false
     private var sensorManager: SensorManager? = null
     private var hingeListener: SensorEventListener? = null
     private var modeManager: WindowManager? = null
@@ -172,7 +181,10 @@ object Desktop {
         surfaceView = null
         panel = null
         swallowTouch = false
-        rootParams = null
+        area = null
+        laptopRow = null
+        cursor = null
+        laptopUi = false
         root?.let {
             try {
                 windowManager?.removeView(it)
@@ -236,12 +248,16 @@ object Desktop {
         val own = ComponentName(context, DesktopAccessibilityService::class.java)
         val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val list = enabled.split(':').filter { it.isNotEmpty() }
-        if (list.none { ComponentName.unflattenFromString(it) == own }) {
-            val written = SystemSettings.writeGuarded(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) {
-                Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (list + own.flattenToString()).joinToString(":"))
-            }
-            if (!written) return false
+        val others = list.filter { ComponentName.unflattenFromString(it) != own }
+        fun write(value: List<String>) = SystemSettings.writeGuarded(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) {
+            Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, value.joinToString(":"))
         }
+        // Включена, но не подключена (так бывает после обновления приложения): перевключить
+        if (others.size != list.size) {
+            if (!write(others)) return false
+            delay(ACCESSIBILITY_RETOGGLE_MS)
+        }
+        if (!write(others + own.flattenToString())) return false
         SystemSettings.writeGuarded(Settings.Secure.ACCESSIBILITY_ENABLED) {
             Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
         }
@@ -313,14 +329,34 @@ object Desktop {
         handle.setOnClickListener {
             panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        val frame = FrameLayout(accessibility).apply {
+        val cursor = DesktopCursor(accessibility)
+        cursor.setDisplaySize(width, height)
+        this.cursor = cursor
+        // Картинка рабочего стола с курсором, ручкой и панелью; в режиме ноутбука занимает верхнюю половину
+        val area = FrameLayout(accessibility).apply {
             addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(cursor, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(handle, FrameLayout.LayoutParams((20 * density).toInt(), (72 * density).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
             addView(
                 panel,
                 FrameLayout.LayoutParams((280 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL)
                     .apply { marginEnd = (28 * density).toInt() },
             )
+        }
+        this.area = area
+        // Вне apply: внутри width/height означали бы размеры самого FrameLayout (ещё 0)
+        val landscape = width > height
+        val rowHeight = height / 2
+        val frame = FrameLayout(accessibility).apply {
+            // Непрозрачный фон обязателен: окно с SurfaceView иначе считается прозрачным везде,
+            // где нет фона, и в режиме ноутбука сквозь клавиатуру видна подложка
+            setBackgroundColor(Color.BLACK)
+            addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP))
+            if (landscape) {
+                val row = DesktopLaptopRow(accessibility, cursor, ::sendReport, ::sendMotion).apply { visibility = View.GONE }
+                laptopRow = row
+                addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight, Gravity.BOTTOM))
+            }
         }
         val params = WindowManager.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -335,7 +371,6 @@ object Desktop {
             fitInsetsTypes = 0
         }
         windowManager = manager
-        rootParams = params
         root = frame
         manager.addView(frame, params)
         watchScreen(context)
@@ -361,11 +396,10 @@ object Desktop {
 
                 override fun onStartTrackingTouch(bar: SeekBar) = Unit
 
-                // Применяется при отпускании: смена плотности перерисовывает весь рабочий стол
+                // Только сохраняется: смену плотности на живом дисплее лаунчер и панель задач Samsung
+                // не переживают (пустой рабочий стол), поэтому она задаётся при создании дисплея
                 override fun onStopTrackingTouch(bar: SeekBar) {
-                    val dpi = dpi()
-                    prefs(context).edit().putInt(Key.DESKTOP_DPI, dpi).apply()
-                    applyDensity(dpi)
+                    prefs(context).edit().putInt(Key.DESKTOP_DPI, dpi()).apply()
                 }
             })
         }
@@ -385,35 +419,12 @@ object Desktop {
             visibility = View.GONE
             addView(label)
             addView(seek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            addView(TextView(context).apply {
+                setText(R.string.desktop_panel_scale_note)
+                setTextColor(0xFFAAAAAA.toInt())
+                textSize = 13f
+            })
             addView(stop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-        }
-    }
-
-    /**
-     * Плотность дисплея-наложения без его пересоздания. Сначала из приложения (WRITE_SECURE_SETTINGS),
-     * и если дисплей не принял значение, через shell-службу.
-     */
-    private fun applyDensity(dpi: Int) {
-        val id = overlayId
-        if (id < 0) return
-        Log.i(TAG, "desktop: density $dpi")
-        val bound = service
-        appScope.launch(Dispatchers.IO) {
-            val applied = try {
-                Density.set(dpi, id)
-                Density.current(id) == dpi
-            } catch (e: Exception) {
-                Log.w(TAG, "desktop: density from app failed", e)
-                false
-            }
-            if (applied) return@launch
-            try {
-                bound?.setDensity(dpi)
-            } catch (e: DeadObjectException) {
-                withContext(Dispatchers.Main) { stop() }
-            } catch (e: Exception) {
-                Log.w(TAG, "desktop: density call failed", e)
-            }
         }
     }
 
@@ -445,12 +456,13 @@ object Desktop {
         manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
     }
 
+    /** Масштаб из настроек: задаётся при создании дисплея-наложения. */
+    private fun desktopDpi(): Int =
+        appContext?.let { prefs(it).getInt(Key.DESKTOP_DPI, DEFAULT_DESKTOP_DPI).coerceIn(MIN_DESKTOP_DPI, MAX_DESKTOP_DPI) } ?: DPI
+
     /** Дисплей-наложение создан: для альбомного рабочего стола включается слежение за шарниром. */
     private fun onStarted(id: Int) {
         overlayId = id
-        // В спецификации дисплея 200 dpi: так он не пересоздаётся при смене масштаба
-        val dpi = prefs(appContext ?: return).getInt(Key.DESKTOP_DPI, DEFAULT_DESKTOP_DPI).coerceIn(MIN_DESKTOP_DPI, MAX_DESKTOP_DPI)
-        if (dpi != DPI) applyDensity(dpi)
         if (width > height) setupLaptop()
     }
 
@@ -556,27 +568,57 @@ object Desktop {
         Log.i(TAG, "desktop: overlay resized ${size.x}x${size.y}")
         val half = size.y < height
         surfaceView?.holder?.setFixedSize(size.x, size.y)
-        val frame = root
-        val params = rootParams
-        if (frame != null && params != null) {
-            params.height = if (half) height / 2 else ViewGroup.LayoutParams.MATCH_PARENT
-            params.gravity = Gravity.TOP
-            try {
-                windowManager?.updateViewLayout(frame, params)
-            } catch (e: Exception) {
-                Log.w(TAG, "desktop: window resize failed", e)
-            }
-        }
+        cursor?.setDisplaySize(size.x, size.y)
+        val switched = half != laptopUi
+        if (switched) setLaptopUi(half)
         val bound = service ?: return
         appScope.launch(Dispatchers.IO) {
             try {
                 bound.resizeMirror(size.x, size.y)
-                bound.setImeOnPhone(half)
+                if (switched) {
+                    // В режиме ноутбука клавиатура наша: системная на дисплее-наложении скрыта
+                    bound.setImePolicy(if (half) IME_POLICY_HIDE else IME_POLICY_LOCAL)
+                    if (half) bound.keyboardOpen() else bound.keyboardClose()
+                }
             } catch (e: DeadObjectException) {
                 withContext(Dispatchers.Main) { stop() }
             } catch (e: Exception) {
                 Log.w(TAG, "desktop: resize call failed", e)
             }
+        }
+    }
+
+    /** Окно рабочего стола в режиме ноутбука: картинка сверху, внизу клавиатура с тачпадом, курсор в центре. */
+    private fun setLaptopUi(on: Boolean) {
+        laptopUi = on
+        val area = area ?: return
+        val params = area.layoutParams as FrameLayout.LayoutParams
+        params.height = if (on) height / 2 else ViewGroup.LayoutParams.MATCH_PARENT
+        area.layoutParams = params
+        laptopRow?.visibility = if (on) View.VISIBLE else View.GONE
+        cursor?.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) cursor?.center() else laptopRow?.keyboard?.reset()
+    }
+
+    private fun sendMotion(event: MotionEvent) {
+        try {
+            service?.injectMotion(event)
+        } catch (e: DeadObjectException) {
+            stop()
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: mouse failed", e)
+        } finally {
+            event.recycle()
+        }
+    }
+
+    private fun sendReport(report: ByteArray) {
+        try {
+            service?.keyboardReport(report)
+        } catch (e: DeadObjectException) {
+            stop()
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: key report failed", e)
         }
     }
 
@@ -629,7 +671,7 @@ object Desktop {
             val surface = holder.surface
             appScope.launch(Dispatchers.IO) {
                 val result = try {
-                    bound.start(width, height, DPI, surface, sessionToken)
+                    bound.start(width, height, desktopDpi(), surface, sessionToken)
                 } catch (e: Exception) {
                     Log.e(TAG, "desktop: start call failed", e)
                     -100
