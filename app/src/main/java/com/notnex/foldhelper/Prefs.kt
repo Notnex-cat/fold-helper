@@ -52,6 +52,8 @@ object Key {
     const val DESKTOP_FLIPPED = "desktop_flipped"
     /** Ввод по рабочему столу: touch (касание пальцем) или pad (вся картинка как тачпад). */
     const val DESKTOP_INPUT = "desktop_input"
+    /** Зажатые Shift и Ctrl на клавиатуре режима ноутбука управляют тачпадом; по умолчанию включено. */
+    const val DESKTOP_MODIFIER_GESTURES = "desktop_modifier_gestures"
     /** Сохранённое расположение окон (JSON). Привязано к этому телефону, не переносится. */
     const val DESKTOP_LAYOUT = "desktop_layout"
     /** Прежнее значение show_ime_with_hard_keyboard, пока режим ноутбука его выключил (иначе Gboard всплывает на дисплее). Не переносится. */

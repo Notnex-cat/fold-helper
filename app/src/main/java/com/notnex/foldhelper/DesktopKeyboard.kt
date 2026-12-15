@@ -140,8 +140,16 @@ class DesktopKeyboard(
         return true
     }
 
-    /** Биты HID-модификаторов, зажатых пальцем сейчас. */
-    val physicalModifiers: Int get() = modTouches.values.fold(0) { bits, key -> bits or key.modifier }
+    /**
+     * Биты HID-модификаторов, зажатых пальцем сейчас, для жестов тачпада. Настройка читается при каждом обращении:
+     * её переключают в приложении во время сессии. Выключена — 0, и модификаторы ведут себя как обычные залипающие клавиши.
+     */
+    val physicalModifiers: Int
+        get() = if (prefs(context).getBoolean(com.notnex.foldhelper.Key.DESKTOP_MODIFIER_GESTURES, true)) {
+            modTouches.values.fold(0) { bits, key -> bits or key.modifier }
+        } else {
+            0
+        }
 
     /**
      * Тачпад использовал зажатый модификатор (Shift — прокрутка, Ctrl — кнопка мыши): он не должен залипнуть

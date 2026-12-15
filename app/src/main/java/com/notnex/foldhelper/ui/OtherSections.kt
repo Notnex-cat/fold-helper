@@ -31,9 +31,11 @@ import com.notnex.foldhelper.BatteryWidget
 import com.notnex.foldhelper.CpuLimit
 import com.notnex.foldhelper.Desktop
 import com.notnex.foldhelper.DesktopActivity
+import com.notnex.foldhelper.Key
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.StatusIcons
+import com.notnex.foldhelper.prefs
 
 /** После импорта: отключённые приложения и запреты интернета ждут Shizuku или установки самих приложений. */
 @Composable
@@ -176,6 +178,14 @@ internal fun DesktopSection(state: UiState, actions: Actions) {
         }
         RowDivider()
         ActionRow(stringResource(R.string.add_tile), onClick = actions::addDesktopTile)
+        RowDivider()
+        InfoRow(stringResource(R.string.desktop_gestures_title), stringResource(R.string.desktop_gestures))
+        RowDivider()
+        var modifierGestures by remember { mutableStateOf(prefs(context).getBoolean(Key.DESKTOP_MODIFIER_GESTURES, true)) }
+        SwitchRow(stringResource(R.string.desktop_modifier_gestures), modifierGestures, stringResource(R.string.desktop_modifier_gestures_note)) {
+            prefs(context).edit().putBoolean(Key.DESKTOP_MODIFIER_GESTURES, it).apply()
+            modifierGestures = it
+        }
     }
 }
 

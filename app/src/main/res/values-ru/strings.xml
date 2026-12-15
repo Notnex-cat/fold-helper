@@ -363,6 +363,10 @@
     <!-- Рабочий стол на имитации дисплея -->
     <string name="summary_desktop">Экспериментально</string>
     <string name="desktop_note">Экспериментально: рабочий стол Samsung на внутреннем экране — окна, панель задач, а если согнуть телефон ноутбуком — клавиатура и тачпад. Меню — у правого края. Нужны Shizuku и спецвозможности — включатся сами.</string>
+    <string name="desktop_gestures_title">Клавиатура и тачпад</string>
+    <string name="desktop_modifier_gestures">Shift и Ctrl на тачпаде</string>
+    <string name="desktop_modifier_gestures_note">Зажатый Shift + свайп — прокрутка в любую сторону, зажатый Ctrl + свайп — перетаскивание, как с зажатой кнопкой мыши</string>
+    <string name="desktop_gestures">Согните телефон ноутбуком — внизу появятся клавиатура и тачпад.\n• Тап — клик, тап двумя пальцами — правый клик.\n• Два пальца — прокрутка.\n• Двойной тап и вести палец — перетаскивание.\n• 🌐 — сменить язык.</string>
     <string name="desktop_start">Запустить</string>
     <string name="desktop_return">Вернуться</string>
     <string name="desktop_accessibility_description">Показывает рабочий стол поверх экрана телефона и передаёт ему касания. Ничего не читает с экрана.</string>
