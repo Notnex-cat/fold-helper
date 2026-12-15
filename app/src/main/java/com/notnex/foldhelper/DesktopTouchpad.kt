@@ -58,7 +58,10 @@ class DesktopCursor(context: Context) : View(context) {
 
     fun center() = moveTo(displayWidth / 2f, displayHeight / 2f)
 
-    fun moveBy(dx: Float, dy: Float) = moveTo(px + dx, py + dy)
+    /** Во сколько пикселей дисплея-наложения уходит один пиксель экрана: наложение меньше экрана при масштабе. */
+    var pixelScale = 1f
+
+    fun moveBy(dx: Float, dy: Float) = moveTo(px + dx * pixelScale, py + dy * pixelScale)
 
     private fun moveTo(newX: Float, newY: Float) {
         px = newX.coerceIn(0f, displayWidth - 1f)

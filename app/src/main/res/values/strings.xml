@@ -378,7 +378,7 @@
     <string name="desktop_stopped_screen">Desktop stopped: the screen size changed</string>
     <string name="desktop_laptop_hint">The keyboard appears here when you type</string>
     <string name="desktop_handle">Desktop panel</string>
-    <string name="desktop_panel_scale">Scale: %1$d dpi</string>
+    <string name="desktop_panel_scale">Scale: %1$d %%</string>
     <string name="desktop_panel_scale_note">Applies the next time the desktop starts</string>
     <string name="desktop_stop">Stop</string>
 </resources>

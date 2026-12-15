@@ -59,17 +59,18 @@ import rikka.shizuku.Shizuku
  * касания уходят в [DesktopService]. Состояние трогает только главный поток; binder-вызовы идут в Dispatchers.IO.
  */
 object Desktop {
-    private const val DPI = 200
+    /** Плотность дисплея-наложения: постоянная, масштаб рабочего стола задаётся его разрешением. */
+    private const val OVERLAY_DPI = 240
     private const val ACCESSIBILITY_WAIT_MS = 5000L
     private const val BIND_WAIT_MS = 8000L
     private const val LAPTOP_ON_ANGLE = 150f
     private const val LAPTOP_OFF_ANGLE = 165f
     private const val LAPTOP_HOLD_MS = 400L
-    private const val DEFAULT_DESKTOP_DPI = 240
+    private const val DEFAULT_ZOOM = 130
+    private const val MIN_ZOOM = 100
+    private const val MAX_ZOOM = 200
+    private const val ZOOM_STEP = 10
     private const val ACCESSIBILITY_RETOGGLE_MS = 300L
-    private const val MIN_DESKTOP_DPI = 120
-    private const val MAX_DESKTOP_DPI = 400
-    private const val DPI_STEP = 10
     private const val IME_POLICY_LOCAL = 0
 
     private var active = false
@@ -89,8 +90,14 @@ object Desktop {
     private var root: View? = null
     private var displayManager: DisplayManager? = null
     private var displayListener: DisplayManager.DisplayListener? = null
-    private var width = 0
-    private var height = 0
+
+    /** Размер экрана телефона (дисплея 0). */
+    private var screenWidth = 0
+    private var screenHeight = 0
+
+    /** Размер дисплея-наложения в полном режиме: экран, делённый на масштаб; зеркало растягивает его на весь экран. */
+    private var overlayWidth = 0
+    private var overlayHeight = 0
 
     // Режим ноутбука: дисплей-наложение переключается между полным и вдвое более низким режимом
     private val handler = Handler(Looper.getMainLooper())
@@ -141,10 +148,14 @@ object Desktop {
                 if (!active) return@launch
                 service = bound
                 val bounds = activity.windowManager.maximumWindowMetrics.bounds
-                width = bounds.width()
-                height = bounds.height()
-                mirrorWidth = width
-                mirrorHeight = height
+                screenWidth = bounds.width()
+                screenHeight = bounds.height()
+                val zoom = prefs(context).getInt(Key.DESKTOP_ZOOM, DEFAULT_ZOOM).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                overlayWidth = even(screenWidth * 100f / zoom)
+                overlayHeight = even(screenHeight * 100f / zoom)
+                mirrorWidth = overlayWidth
+                mirrorHeight = overlayHeight
+                Log.i(TAG, "desktop: screen ${screenWidth}x$screenHeight zoom $zoom overlay ${overlayWidth}x$overlayHeight")
                 showWindow(context)
             } catch (e: CancellationException) {
                 throw e
@@ -317,7 +328,7 @@ object Desktop {
         val surfaceView = SurfaceView(accessibility)
         this.surfaceView = surfaceView
         // Буфер ровно размером рабочего стола: иначе зеркало вписывается в буфер старой ориентации с полями
-        surfaceView.holder.setFixedSize(width, height)
+        surfaceView.holder.setFixedSize(overlayWidth, overlayHeight)
         surfaceView.holder.addCallback(SurfaceCallback(sessionToken))
         surfaceView.setOnTouchListener { view, event -> forwardTouch(view, event) }
 
@@ -338,7 +349,9 @@ object Desktop {
             panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
         val cursor = DesktopCursor(accessibility)
-        cursor.setDisplaySize(width, height)
+        cursor.setDisplaySize(overlayWidth, overlayHeight)
+        // Палец идёт по экрану, курсор — по пикселям наложения: скорость на экране остаётся прежней
+        cursor.pixelScale = overlayWidth.toFloat() / screenWidth
         this.cursor = cursor
         // Картинка рабочего стола с курсором, ручкой и панелью; в режиме ноутбука занимает верхнюю половину
         val area = FrameLayout(accessibility).apply {
@@ -352,9 +365,9 @@ object Desktop {
             )
         }
         this.area = area
-        // Вне apply: внутри width/height означали бы размеры самого FrameLayout (ещё 0)
-        val landscape = width > height
-        val rowHeight = height / 2
+        // Вне apply: внутри screenWidth/screenHeight означали бы размеры самого FrameLayout (ещё 0)
+        val landscape = screenWidth > screenHeight
+        val rowHeight = screenHeight / 2
         val frame = FrameLayout(accessibility).apply {
             isMotionEventSplittingEnabled = true
             // Непрозрачный фон обязателен: окно с SurfaceView иначе считается прозрачным везде,
@@ -388,27 +401,26 @@ object Desktop {
     /** Панель у правого края: масштаб рабочего стола и «Стоп». Скрыта, пока не нажата ручка. */
     private fun buildPanel(context: Context, density: Float): View {
         fun dp(value: Int) = (value * density).toInt()
-        val saved = (prefs(context).getInt(Key.DESKTOP_DPI, DEFAULT_DESKTOP_DPI)).coerceIn(MIN_DESKTOP_DPI, MAX_DESKTOP_DPI)
+        val saved = prefs(context).getInt(Key.DESKTOP_ZOOM, DEFAULT_ZOOM).coerceIn(MIN_ZOOM, MAX_ZOOM)
         val label = TextView(context).apply {
             text = context.getString(R.string.desktop_panel_scale, saved)
             setTextColor(Color.WHITE)
             textSize = 16f
         }
         val seek = SeekBar(context).apply {
-            max = (MAX_DESKTOP_DPI - MIN_DESKTOP_DPI) / DPI_STEP
-            progress = (saved - MIN_DESKTOP_DPI) / DPI_STEP
-            fun dpi() = MIN_DESKTOP_DPI + progress * DPI_STEP
+            max = (MAX_ZOOM - MIN_ZOOM) / ZOOM_STEP
+            progress = (saved - MIN_ZOOM) / ZOOM_STEP
+            fun zoom() = MIN_ZOOM + progress * ZOOM_STEP
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                    label.text = context.getString(R.string.desktop_panel_scale, dpi())
+                    label.text = context.getString(R.string.desktop_panel_scale, zoom())
                 }
 
                 override fun onStartTrackingTouch(bar: SeekBar) = Unit
 
-                // Только сохраняется: смену плотности на живом дисплее лаунчер и панель задач Samsung
-                // не переживают (пустой рабочий стол), поэтому она задаётся при создании дисплея
+                // Только сохраняется: размер дисплея-наложения задаётся при его создании
                 override fun onStopTrackingTouch(bar: SeekBar) {
-                    prefs(context).edit().putInt(Key.DESKTOP_DPI, dpi()).apply()
+                    prefs(context).edit().putInt(Key.DESKTOP_ZOOM, zoom()).apply()
                 }
             })
         }
@@ -454,7 +466,7 @@ object Desktop {
                 val size = Point()
                 @Suppress("DEPRECATION")
                 display.getRealSize(size)
-                if (size.x != width || size.y != height) {
+                if (size.x != screenWidth || size.y != screenHeight) {
                     toast(R.string.desktop_stopped_screen)
                     stop()
                 }
@@ -465,14 +477,13 @@ object Desktop {
         manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
     }
 
-    /** Масштаб из настроек: задаётся при создании дисплея-наложения. */
-    private fun desktopDpi(): Int =
-        appContext?.let { prefs(it).getInt(Key.DESKTOP_DPI, DEFAULT_DESKTOP_DPI).coerceIn(MIN_DESKTOP_DPI, MAX_DESKTOP_DPI) } ?: DPI
+    /** Чётное целое: размеры дисплея-наложения должны быть чётными. */
+    private fun even(value: Float): Int = Math.round(value) and 1.inv()
 
     /** Дисплей-наложение создан: для альбомного рабочего стола включается слежение за шарниром. */
     private fun onStarted(id: Int) {
         overlayId = id
-        if (width > height) setupLaptop()
+        if (screenWidth > screenHeight) setupLaptop()
     }
 
     private fun setupLaptop() {
@@ -480,8 +491,8 @@ object Desktop {
         val sensors = appContext?.getSystemService(SensorManager::class.java) ?: return
         val hinge = sensors.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
         val display = manager.getDisplay(overlayId)
-        val full = display?.supportedModes?.firstOrNull { it.physicalWidth == width && it.physicalHeight == height }
-        val half = display?.supportedModes?.firstOrNull { it.physicalWidth == width && it.physicalHeight == height / 2 }
+        val full = display?.supportedModes?.firstOrNull { it.physicalWidth == overlayWidth && it.physicalHeight == overlayHeight }
+        val half = display?.supportedModes?.firstOrNull { it.physicalWidth == overlayWidth && it.physicalHeight == (overlayHeight / 2 and 1.inv()) }
         if (hinge == null || full == null || half == null) {
             Log.w(TAG, "desktop: laptop mode unavailable, hinge=${hinge != null} modes=${display?.supportedModes?.toList()}")
             return
@@ -575,7 +586,7 @@ object Desktop {
         mirrorWidth = size.x
         mirrorHeight = size.y
         Log.i(TAG, "desktop: overlay resized ${size.x}x${size.y}")
-        val half = size.y < height
+        val half = size.y < overlayHeight
         surfaceView?.holder?.setFixedSize(size.x, size.y)
         cursor?.setDisplaySize(size.x, size.y)
         val switched = half != laptopUi
@@ -601,7 +612,7 @@ object Desktop {
         laptopUi = on
         val area = area ?: return
         val params = area.layoutParams as FrameLayout.LayoutParams
-        params.height = if (on) height / 2 else ViewGroup.LayoutParams.MATCH_PARENT
+        params.height = if (on) screenHeight / 2 else ViewGroup.LayoutParams.MATCH_PARENT
         area.layoutParams = params
         laptopRow?.visibility = if (on) View.VISIBLE else View.GONE
         cursor?.visibility = if (on) View.VISIBLE else View.GONE
@@ -698,7 +709,7 @@ object Desktop {
             val surface = holder.surface
             appScope.launch(Dispatchers.IO) {
                 val result = try {
-                    bound.start(width, height, desktopDpi(), surface, sessionToken)
+                    bound.start(overlayWidth, overlayHeight, OVERLAY_DPI, surface, sessionToken)
                 } catch (e: Exception) {
                     Log.e(TAG, "desktop: start call failed", e)
                     -100

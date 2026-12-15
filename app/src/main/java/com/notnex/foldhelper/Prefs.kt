@@ -44,8 +44,8 @@ object Key {
     const val REFRESH_FORCED = "refresh_forced"
     /** То же для peak_refresh_rate. В экспорт не входит. */
     const val REFRESH_MAX_FORCED = "refresh_max_forced"
-    /** Плотность дисплея-наложения «Рабочего стола» (dpi): пользовательская настройка, переносится. */
-    const val DESKTOP_DPI = "desktop_dpi"
+    /** Масштаб «Рабочего стола» в процентах (100–200): дисплей-наложение меньше экрана во столько раз. Пользовательская настройка, переносится. */
+    const val DESKTOP_ZOOM = "desktop_zoom"
     /** Прежнее значение show_ime_with_hard_keyboard, пока режим ноутбука его выключил (иначе Gboard всплывает на дисплее). Не переносится. */
     const val DESKTOP_SAVED_SHOW_IME = "desktop_saved_show_ime"
     const val LINKS = "links"

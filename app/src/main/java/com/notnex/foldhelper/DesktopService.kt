@@ -84,7 +84,8 @@ class DesktopService : IDesktopService.Stub() {
             cleanup()
             previousDevices = readDevices()
             // Альбомному дисплею добавляется режим вдвое ниже: для режима ноутбука, переключается без пересоздания дисплея
-            val modes = if (width > height) "${width}x$height/$dpi|${width}x${height / 2}/$dpi" else "${width}x$height/$dpi"
+            // width и height — размер дисплея-наложения; вторая высота чётная
+            val modes = if (width > height) "${width}x$height/$dpi|${width}x${height / 2 and 1.inv()}/$dpi" else "${width}x$height/$dpi"
             if (run("settings", "put", "global", DEVICES, "$modes,disable_window_interaction") != 0) {
                 cleanup()
                 return -3
