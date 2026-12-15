@@ -395,8 +395,7 @@
     <string name="desktop_record_stop">■ Остановить запись</string>
     <string name="desktop_record_saved">Запись сохранена: Movies/Fold Helper</string>
     <string name="desktop_record_failed">Не удалось начать запись (код %1$d)</string>
-    <string name="desktop_layout_save">Сохранить расположение</string>
-    <string name="desktop_layout_restore">Открыть расположение</string>
-    <string name="desktop_layout_saved">Расположение сохранено, окон: %1$d</string>
-    <string name="desktop_layout_none">Нет сохранённого расположения</string>
+    <string name="desktop_layout_save">Запомнить окна</string>
+    <string name="desktop_layout_saved">Окна запомнены: %1$d. Откроются при запуске рабочего стола</string>
+    <string name="desktop_layout_cleared">Запомненные окна очищены</string>
 </resources>

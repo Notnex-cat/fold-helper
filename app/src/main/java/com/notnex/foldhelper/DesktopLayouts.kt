@@ -117,10 +117,16 @@ class DesktopLayouts(
         for (i in 0 until windows.length()) {
             val item = windows.getJSONObject(i)
             val component = item.getString("component")
-            val bounds = Rect(item.getInt("l"), item.getInt("t"), item.getInt("r"), item.getInt("b"))
+            val bounds = fit(Rect(item.getInt("l"), item.getInt("t"), item.getInt("r"), item.getInt("b")))
             val pkg = component.substringBefore('/')
             try {
-                if (appTasks().none { it.pkg == pkg }) launch(id, component, pkg)
+                if (appTasks().none { it.pkg == pkg }) {
+                    if (!installed(pkg)) {
+                        Log.w(TAG, "desktop: layout: $pkg not installed, skipped")
+                        continue
+                    }
+                    launch(id, component, pkg)
+                }
                 val task = waitTask(pkg) ?: run {
                     Log.w(TAG, "desktop: layout: no window for $pkg")
                     null
@@ -132,6 +138,19 @@ class DesktopLayouts(
             }
         }
     }
+
+    /** Границы по текущему размеру дисплея: масштаб мог смениться. Больше дисплея — уменьшить, затем сдвинуть внутрь. */
+    private fun fit(bounds: Rect): Rect {
+        val (displayWidth, displayHeight) = displaySize()
+        if (displayWidth <= 0 || displayHeight <= 0) return bounds
+        val width = minOf(bounds.width(), displayWidth)
+        val height = minOf(bounds.height(), displayHeight)
+        val left = bounds.left.coerceIn(0, displayWidth - width)
+        val top = bounds.top.coerceIn(0, displayHeight - height)
+        return Rect(left, top, left + width, top + height)
+    }
+
+    private fun installed(pkg: String): Boolean = runOutput("pm", "path", pkg).contains("package:")
 
     /** Свободное окно (windowingMode 5); если компонент не запускается — лаунчерная активность пакета. */
     private fun launch(display: Int, component: String, pkg: String) {

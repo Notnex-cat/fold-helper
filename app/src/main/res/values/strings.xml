@@ -403,8 +403,7 @@
     <string name="desktop_record_stop">■ Stop recording</string>
     <string name="desktop_record_saved">Recording saved: Movies/Fold Helper</string>
     <string name="desktop_record_failed">Could not start recording (code %1$d)</string>
-    <string name="desktop_layout_save">Save window layout</string>
-    <string name="desktop_layout_restore">Restore window layout</string>
-    <string name="desktop_layout_saved">Layout saved: %1$d windows</string>
-    <string name="desktop_layout_none">No saved layout</string>
+    <string name="desktop_layout_save">Remember windows</string>
+    <string name="desktop_layout_saved">Windows remembered: %1$d. They will open when the desktop starts</string>
+    <string name="desktop_layout_cleared">Remembered windows cleared</string>
 </resources>

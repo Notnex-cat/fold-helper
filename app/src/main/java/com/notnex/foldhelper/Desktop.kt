@@ -68,6 +68,7 @@ object Desktop {
     private const val LAPTOP_OFF_ANGLE = 165f
     private const val LAPTOP_HOLD_MS = 300L
     private const val REVEAL_TIMEOUT_MS = 2000L
+    private const val LAYOUT_DELAY_MS = 1500L
     private const val REVEAL_SETTLE_MS = 300L
     private const val INNER_MAX_RATIO = 1.4f
     internal const val DEFAULT_ZOOM = 130
@@ -117,6 +118,7 @@ object Desktop {
     private var padGestures: TouchpadGestures? = null
     private var transition: DesktopTransition? = null
     private var recordWatch: Job? = null
+    private var layoutJob: Job? = null
     private var rootParams: WindowManager.LayoutParams? = null
 
     /** Кнопка возврата, пока рабочий стол спрятан ради экрана телефона. */
@@ -300,6 +302,8 @@ object Desktop {
         activity = null
         recordWatch?.cancel()
         recordWatch = null
+        layoutJob?.cancel()
+        layoutJob = null
         padGestures = null
         transition?.cancel()
         transition = null
@@ -534,11 +538,6 @@ object Desktop {
         override fun onSaveLayout() {
             val context = appContext ?: return
             service?.let { DesktopActions.saveLayout(context, it, ::stop) }
-        }
-
-        override fun onRestoreLayout() {
-            val context = appContext ?: return
-            service?.let { DesktopActions.restoreLayout(context, it, ::stop) }
         }
 
         override fun onCycleLaptop(): String {
@@ -838,6 +837,20 @@ object Desktop {
     private fun onStarted(id: Int) {
         overlayId = id
         if (screenWidth > screenHeight) setupLaptop()
+        restoreWindows()
+    }
+
+    /** Запомненные окна открываются один раз за сессию: onStarted зовётся только при старте, не при возврате с экрана телефона. */
+    private fun restoreWindows() {
+        val context = appContext ?: return
+        if (prefs(context).getString(Key.DESKTOP_LAYOUT, null) == null) return
+        layoutJob?.cancel()
+        layoutJob = appScope.launch {
+            // Лаунчеру DeX нужно время подняться
+            delay(LAYOUT_DELAY_MS)
+            if (!active) return@launch
+            service?.let { DesktopActions.restoreLayout(context, it, ::stop) }
+        }
     }
 
     private fun setupLaptop() {

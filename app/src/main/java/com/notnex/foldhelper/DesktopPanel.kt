@@ -49,8 +49,6 @@ interface DesktopPanelHost {
     fun onInputMode(mode: String)
 
     fun onSaveLayout()
-
-    fun onRestoreLayout()
 }
 
 /**
@@ -166,7 +164,6 @@ class DesktopPanel(context: Context, private val host: DesktopPanelHost) : Scrol
         recordButton = button(context.getString(R.string.desktop_record_start), 0xFF2F2F2F.toInt()) { host.onRecord() }
         addView(recordButton, wide(top = 8))
         addView(button(context.getString(R.string.desktop_layout_save), 0xFF2F2F2F.toInt()) { host.onSaveLayout() }, wide(top = 8))
-        addView(button(context.getString(R.string.desktop_layout_restore), 0xFF2F2F2F.toInt()) { host.onRestoreLayout() }, wide(top = 8))
         addView(button(context.getString(R.string.desktop_show_phone), 0xFF5B3F9E.toInt()) { host.onShowPhone(false) }, wide(top = 8))
         addView(button(context.getString(R.string.desktop_open_app), 0xFF2E6B3F.toInt()) { host.onShowPhone(true) }, wide(top = 8))
         addView(button(context.getString(R.string.desktop_close_all), 0xFF2F2F2F.toInt()) { host.onCloseApps() }, wide(top = 8))
