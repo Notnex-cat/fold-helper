@@ -288,7 +288,8 @@ object Screens {
     @Volatile
     private var kicking = false
 
-    private const val KICK_DELAY_MS = 300L
+    // 300 мс иногда не хватало: встряска идёт посреди перестройки экрана после сгиба, и шторка/лаунчер её пропускали
+    private const val KICK_DELAY_MS = 1000L
     private const val KICK_MAX_DPI = 640
 
     /**
