@@ -400,7 +400,7 @@ object Desktop {
         val handle = TextView(accessibility).apply {
             text = "‹"
             setTextColor(Color.WHITE)
-            textSize = 20f
+            textSize = 24f
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(0x66000000)
@@ -431,7 +431,7 @@ object Desktop {
         val area = FrameLayout(accessibility).apply {
             addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(cursor, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(handle, FrameLayout.LayoutParams((20 * density).toInt(), (72 * density).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(handle, FrameLayout.LayoutParams((36 * density).toInt(), (72 * density).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
             addView(
                 panel,
                 // Высота по содержимому, но не больше видимой области: дальше панель прокручивается
