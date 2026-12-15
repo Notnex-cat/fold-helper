@@ -35,7 +35,10 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CancellationException
@@ -60,6 +63,10 @@ object Desktop {
     private const val LAPTOP_ON_ANGLE = 150f
     private const val LAPTOP_OFF_ANGLE = 165f
     private const val LAPTOP_HOLD_MS = 400L
+    private const val DEFAULT_DESKTOP_DPI = 240
+    private const val MIN_DESKTOP_DPI = 120
+    private const val MAX_DESKTOP_DPI = 400
+    private const val DPI_STEP = 10
 
     private var active = false
     private var job: Job? = null
@@ -88,6 +95,10 @@ object Desktop {
     private var laptop = false
     private var pendingLaptop: Boolean? = null
     private var surfaceView: SurfaceView? = null
+    private var panel: View? = null
+
+    /** Касание, начатое при открытой панели, целиком гасится: оно закрыло панель и в рабочий стол не идёт. */
+    private var swallowTouch = false
     private var rootParams: WindowManager.LayoutParams? = null
     private var sensorManager: SensorManager? = null
     private var hingeListener: SensorEventListener? = null
@@ -159,6 +170,8 @@ object Desktop {
         laptop = false
         pendingLaptop = null
         surfaceView = null
+        panel = null
+        swallowTouch = false
         rootParams = null
         root?.let {
             try {
@@ -294,11 +307,20 @@ object Desktop {
                 cornerRadius = 10 * density
             }
             contentDescription = context.getString(R.string.desktop_handle)
-            setOnClickListener { stop() }
+        }
+        val panel = buildPanel(accessibility, density)
+        this.panel = panel
+        handle.setOnClickListener {
+            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
         val frame = FrameLayout(accessibility).apply {
             addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(handle, FrameLayout.LayoutParams((20 * density).toInt(), (72 * density).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(
+                panel,
+                FrameLayout.LayoutParams((280 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL)
+                    .apply { marginEnd = (28 * density).toInt() },
+            )
         }
         val params = WindowManager.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -317,6 +339,82 @@ object Desktop {
         root = frame
         manager.addView(frame, params)
         watchScreen(context)
+    }
+
+    /** Панель у правого края: масштаб рабочего стола и «Стоп». Скрыта, пока не нажата ручка. */
+    private fun buildPanel(context: Context, density: Float): View {
+        fun dp(value: Int) = (value * density).toInt()
+        val saved = (prefs(context).getInt(Key.DESKTOP_DPI, DEFAULT_DESKTOP_DPI)).coerceIn(MIN_DESKTOP_DPI, MAX_DESKTOP_DPI)
+        val label = TextView(context).apply {
+            text = context.getString(R.string.desktop_panel_scale, saved)
+            setTextColor(Color.WHITE)
+            textSize = 16f
+        }
+        val seek = SeekBar(context).apply {
+            max = (MAX_DESKTOP_DPI - MIN_DESKTOP_DPI) / DPI_STEP
+            progress = (saved - MIN_DESKTOP_DPI) / DPI_STEP
+            fun dpi() = MIN_DESKTOP_DPI + progress * DPI_STEP
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                    label.text = context.getString(R.string.desktop_panel_scale, dpi())
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+
+                // Применяется при отпускании: смена плотности перерисовывает весь рабочий стол
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    val dpi = dpi()
+                    prefs(context).edit().putInt(Key.DESKTOP_DPI, dpi).apply()
+                    applyDensity(dpi)
+                }
+            })
+        }
+        val stop = Button(context).apply {
+            setText(R.string.desktop_stop)
+            setOnClickListener { stop() }
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            background = GradientDrawable().apply {
+                setColor(0xE6202020.toInt())
+                cornerRadius = 16 * density
+            }
+            // Касания по панели не доходят до рабочего стола
+            isClickable = true
+            visibility = View.GONE
+            addView(label)
+            addView(seek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            addView(stop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+    }
+
+    /**
+     * Плотность дисплея-наложения без его пересоздания. Сначала из приложения (WRITE_SECURE_SETTINGS),
+     * и если дисплей не принял значение, через shell-службу.
+     */
+    private fun applyDensity(dpi: Int) {
+        val id = overlayId
+        if (id < 0) return
+        Log.i(TAG, "desktop: density $dpi")
+        val bound = service
+        appScope.launch(Dispatchers.IO) {
+            val applied = try {
+                Density.set(dpi, id)
+                Density.current(id) == dpi
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: density from app failed", e)
+                false
+            }
+            if (applied) return@launch
+            try {
+                bound?.setDensity(dpi)
+            } catch (e: DeadObjectException) {
+                withContext(Dispatchers.Main) { stop() }
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: density call failed", e)
+            }
+        }
     }
 
     private fun watchScreen(context: Context) {
@@ -350,6 +448,9 @@ object Desktop {
     /** Дисплей-наложение создан: для альбомного рабочего стола включается слежение за шарниром. */
     private fun onStarted(id: Int) {
         overlayId = id
+        // В спецификации дисплея 200 dpi: так он не пересоздаётся при смене масштаба
+        val dpi = prefs(appContext ?: return).getInt(Key.DESKTOP_DPI, DEFAULT_DESKTOP_DPI).coerceIn(MIN_DESKTOP_DPI, MAX_DESKTOP_DPI)
+        if (dpi != DPI) applyDensity(dpi)
         if (width > height) setupLaptop()
     }
 
@@ -481,6 +582,12 @@ object Desktop {
 
     private fun forwardTouch(view: View, event: MotionEvent): Boolean {
         val bound = service ?: return true
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val shown = panel?.visibility == View.VISIBLE
+            swallowTouch = shown
+            if (shown) panel?.visibility = View.GONE
+        }
+        if (swallowTouch) return true
         val copy = MotionEvent.obtain(event)
         if (view.width != mirrorWidth || view.height != mirrorHeight) {
             copy.transform(Matrix().apply { setScale(mirrorWidth / view.width.toFloat(), mirrorHeight / view.height.toFloat()) })

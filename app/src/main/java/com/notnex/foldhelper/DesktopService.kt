@@ -53,6 +53,13 @@ class DesktopService : IDesktopService.Stub() {
             .getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
     }
 
+    private val setForcedDensity: Method by lazy {
+        Class.forName("android.view.IWindowManager").getMethod(
+            "setForcedDisplayDensityForUser",
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+        )
+    }
+
     init {
         HiddenApiBypass.addHiddenApiExemptions("L")
         // Служба с daemon(true) сама не завершится: если приложение так и не вызвало start, уходим
@@ -138,6 +145,17 @@ class DesktopService : IDesktopService.Stub() {
             virtualDisplay?.resize(width, height, mirrorDpi)
         } catch (e: Exception) {
             Log.e(TAG, "desktop: resize failed", e)
+        }
+    }
+
+    override fun setDensity(dpi: Int) {
+        val id = overlayId
+        if (id < 0) return
+        try {
+            setForcedDensity.invoke(windowManagerService, id, dpi, 0)
+            Log.i(TAG, "desktop: density $dpi (shell)")
+        } catch (e: Exception) {
+            Log.e(TAG, "desktop: density failed", e)
         }
     }
 

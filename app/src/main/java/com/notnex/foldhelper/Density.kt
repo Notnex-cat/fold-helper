@@ -15,10 +15,10 @@ object Density {
         Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
     }
 
-    fun current(): Int = call("getBaseDisplayDensity", Display.DEFAULT_DISPLAY) as Int
+    fun current(displayId: Int = Display.DEFAULT_DISPLAY): Int = call("getBaseDisplayDensity", displayId) as Int
 
-    fun set(dpi: Int) {
-        call("setForcedDisplayDensityForUser", Display.DEFAULT_DISPLAY, dpi, userId())
+    fun set(dpi: Int, displayId: Int = Display.DEFAULT_DISPLAY) {
+        call("setForcedDisplayDensityForUser", displayId, dpi, userId())
     }
 
     fun reset() {

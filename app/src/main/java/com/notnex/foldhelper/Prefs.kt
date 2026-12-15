@@ -44,6 +44,8 @@ object Key {
     const val REFRESH_FORCED = "refresh_forced"
     /** То же для peak_refresh_rate. В экспорт не входит. */
     const val REFRESH_MAX_FORCED = "refresh_max_forced"
+    /** Плотность дисплея-наложения «Рабочего стола» (dpi): пользовательская настройка, переносится. */
+    const val DESKTOP_DPI = "desktop_dpi"
     const val LINKS = "links"
     const val LINKS_SINCE = "links_since"
     const val LINKS_STATUS = "links_status"

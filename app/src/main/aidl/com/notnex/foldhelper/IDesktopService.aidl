@@ -26,4 +26,7 @@ interface IDesktopService {
 
     // true — клавиатура на экране телефона, false — на самом дисплее-наложении
     void setImeOnPhone(boolean onPhone) = 21;
+
+    // Плотность дисплея-наложения без его пересоздания (запасной путь, если приложению вызов не удался)
+    void setDensity(int dpi) = 22;
 }
