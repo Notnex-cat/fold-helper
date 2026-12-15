@@ -11,6 +11,10 @@ import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.drawable.GradientDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
 import android.os.Binder
 import android.os.DeadObjectException
@@ -53,6 +57,9 @@ object Desktop {
     private const val DPI = 200
     private const val ACCESSIBILITY_WAIT_MS = 5000L
     private const val BIND_WAIT_MS = 8000L
+    private const val LAPTOP_ON_ANGLE = 150f
+    private const val LAPTOP_OFF_ANGLE = 165f
+    private const val LAPTOP_HOLD_MS = 400L
 
     private var active = false
     private var job: Job? = null
@@ -70,6 +77,25 @@ object Desktop {
     private var displayListener: DisplayManager.DisplayListener? = null
     private var width = 0
     private var height = 0
+
+    // Режим ноутбука: дисплей-наложение переключается между полным и вдвое более низким режимом
+    private val handler = Handler(Looper.getMainLooper())
+    private var overlayId = -1
+
+    /** Фактический размер дисплея-наложения: касания пересчитываются по нему. */
+    private var mirrorWidth = 0
+    private var mirrorHeight = 0
+    private var laptop = false
+    private var pendingLaptop: Boolean? = null
+    private var surfaceView: SurfaceView? = null
+    private var rootParams: WindowManager.LayoutParams? = null
+    private var sensorManager: SensorManager? = null
+    private var hingeListener: SensorEventListener? = null
+    private var modeManager: WindowManager? = null
+    private var modeView: View? = null
+    private var modeParams: WindowManager.LayoutParams? = null
+    private var fullModeId = 0
+    private var halfModeId = 0
 
     fun start(activity: Activity) {
         this.activity = activity
@@ -91,6 +117,8 @@ object Desktop {
                 val bounds = activity.windowManager.maximumWindowMetrics.bounds
                 width = bounds.width()
                 height = bounds.height()
+                mirrorWidth = width
+                mirrorHeight = height
                 showWindow(context)
             } catch (e: CancellationException) {
                 throw e
@@ -113,6 +141,25 @@ object Desktop {
         job = null
         displayListener?.let { displayManager?.unregisterDisplayListener(it) }
         displayListener = null
+        hingeListener?.let { sensorManager?.unregisterListener(it) }
+        hingeListener = null
+        sensorManager = null
+        handler.removeCallbacksAndMessages(null)
+        modeView?.let {
+            try {
+                modeManager?.removeView(it)
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: remove mode window failed", e)
+            }
+        }
+        modeView = null
+        modeManager = null
+        modeParams = null
+        overlayId = -1
+        laptop = false
+        pendingLaptop = null
+        surfaceView = null
+        rootParams = null
         root?.let {
             try {
                 windowManager?.removeView(it)
@@ -231,6 +278,7 @@ object Desktop {
         token = sessionToken
 
         val surfaceView = SurfaceView(accessibility)
+        this.surfaceView = surfaceView
         // Буфер ровно размером рабочего стола: иначе зеркало вписывается в буфер старой ориентации с полями
         surfaceView.holder.setFixedSize(width, height)
         surfaceView.holder.addCallback(SurfaceCallback(sessionToken))
@@ -265,6 +313,7 @@ object Desktop {
             fitInsetsTypes = 0
         }
         windowManager = manager
+        rootParams = params
         root = frame
         manager.addView(frame, params)
         watchScreen(context)
@@ -277,6 +326,11 @@ object Desktop {
             override fun onDisplayRemoved(displayId: Int) = Unit
 
             override fun onDisplayChanged(displayId: Int) {
+                if (displayId == overlayId) {
+                    onOverlayChanged()
+                    return
+                }
+                // Остановка только по дисплею 0: смена размера дисплея-наложения её не вызывает
                 if (displayId != Display.DEFAULT_DISPLAY) return
                 val display = manager.getDisplay(Display.DEFAULT_DISPLAY) ?: return
                 val size = Point()
@@ -293,11 +347,143 @@ object Desktop {
         manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
     }
 
+    /** Дисплей-наложение создан: для альбомного рабочего стола включается слежение за шарниром. */
+    private fun onStarted(id: Int) {
+        overlayId = id
+        if (width > height) setupLaptop()
+    }
+
+    private fun setupLaptop() {
+        val manager = displayManager ?: return
+        val sensors = appContext?.getSystemService(SensorManager::class.java) ?: return
+        val hinge = sensors.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
+        val display = manager.getDisplay(overlayId)
+        val full = display?.supportedModes?.firstOrNull { it.physicalWidth == width && it.physicalHeight == height }
+        val half = display?.supportedModes?.firstOrNull { it.physicalWidth == width && it.physicalHeight == height / 2 }
+        if (hinge == null || full == null || half == null) {
+            Log.w(TAG, "desktop: laptop mode unavailable, hinge=${hinge != null} modes=${display?.supportedModes?.toList()}")
+            return
+        }
+        fullModeId = full.modeId
+        halfModeId = half.modeId
+        addModeWindow(display)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) = onHingeAngle(event.values[0])
+            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+        }
+        sensorManager = sensors
+        hingeListener = listener
+        sensors.registerListener(listener, hinge, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    /**
+     * Окно 1×1 на дисплее-наложении с preferredDisplayModeId: так дисплей переключает режим, не пересоздаваясь.
+     * Сначала окно-контекст, при отказе — обычный контекст дисплея.
+     */
+    private fun addModeWindow(display: Display) {
+        val accessibility = DesktopAccessibilityService.instance.value ?: return
+        val displayContext = accessibility.createDisplayContext(display)
+        val contexts = listOf(
+            { displayContext.createWindowContext(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null) },
+            { displayContext },
+        )
+        for (makeContext in contexts) {
+            try {
+                val context = makeContext()
+                val manager = context.getSystemService(WindowManager::class.java)
+                val view = View(context)
+                val params = WindowManager.LayoutParams(
+                    1, 1,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT,
+                ).apply { preferredDisplayModeId = fullModeId }
+                manager.addView(view, params)
+                modeManager = manager
+                modeView = view
+                modeParams = params
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: mode window failed", e)
+            }
+        }
+    }
+
+    /** Гистерезис по углу шарнира и удержание 400 мс: дребезг у границы режим не дёргает. */
+    private fun onHingeAngle(angle: Float) {
+        val target = when {
+            angle <= LAPTOP_ON_ANGLE -> true
+            angle >= LAPTOP_OFF_ANGLE -> false
+            else -> pendingLaptop ?: laptop
+        }
+        if (target == laptop) {
+            if (pendingLaptop != null) handler.removeCallbacksAndMessages(null)
+            pendingLaptop = null
+        } else if (pendingLaptop != target) {
+            pendingLaptop = target
+            handler.removeCallbacksAndMessages(null)
+            handler.postDelayed({
+                pendingLaptop = null
+                applyLaptop(target, angle)
+            }, LAPTOP_HOLD_MS)
+        }
+    }
+
+    private fun applyLaptop(on: Boolean, angle: Float) {
+        if (!active || laptop == on) return
+        laptop = on
+        Log.i(TAG, "desktop: laptop=$on angle=$angle")
+        val view = modeView ?: return
+        val params = modeParams ?: return
+        params.preferredDisplayModeId = if (on) halfModeId else fullModeId
+        try {
+            modeManager?.updateViewLayout(view, params)
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: mode request failed", e)
+        }
+    }
+
+    /** Дисплей-наложение сменил размер: зеркало, буфер, окно и клавиатура подстраиваются под него. */
+    private fun onOverlayChanged() {
+        val display = displayManager?.getDisplay(overlayId) ?: return
+        val size = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(size)
+        if (size.x == mirrorWidth && size.y == mirrorHeight) return
+        mirrorWidth = size.x
+        mirrorHeight = size.y
+        Log.i(TAG, "desktop: overlay resized ${size.x}x${size.y}")
+        val half = size.y < height
+        surfaceView?.holder?.setFixedSize(size.x, size.y)
+        val frame = root
+        val params = rootParams
+        if (frame != null && params != null) {
+            params.height = if (half) height / 2 else ViewGroup.LayoutParams.MATCH_PARENT
+            params.gravity = Gravity.TOP
+            try {
+                windowManager?.updateViewLayout(frame, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: window resize failed", e)
+            }
+        }
+        val bound = service ?: return
+        appScope.launch(Dispatchers.IO) {
+            try {
+                bound.resizeMirror(size.x, size.y)
+                bound.setImeOnPhone(half)
+            } catch (e: DeadObjectException) {
+                withContext(Dispatchers.Main) { stop() }
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: resize call failed", e)
+            }
+        }
+    }
+
     private fun forwardTouch(view: View, event: MotionEvent): Boolean {
         val bound = service ?: return true
         val copy = MotionEvent.obtain(event)
-        if (view.width != width || view.height != height) {
-            copy.transform(Matrix().apply { setScale(width / view.width.toFloat(), height / view.height.toFloat()) })
+        if (view.width != mirrorWidth || view.height != mirrorHeight) {
+            copy.transform(Matrix().apply { setScale(mirrorWidth / view.width.toFloat(), mirrorHeight / view.height.toFloat()) })
         }
         copy.source = InputDevice.SOURCE_TOUCHSCREEN
         try {
@@ -346,7 +532,9 @@ object Desktop {
                     if (result < 0) {
                         toast(appContext?.getString(R.string.desktop_failed, result).orEmpty())
                         stop()
-                    } else if (!holder.surface.isValid) {
+                    } else {
+                        onStarted(result)
+                        if (holder.surface.isValid) return@withContext
                         // Пока шёл start, окно успели скрыть: зеркало создано на уже мёртвой поверхности
                         try {
                             bound.setSurface(null)

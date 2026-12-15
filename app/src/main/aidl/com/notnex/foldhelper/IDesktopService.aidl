@@ -20,4 +20,10 @@ interface IDesktopService {
     oneway void injectKey(in KeyEvent event) = 18;
 
     void stop() = 19;
+
+    // Режим ноутбука: зеркало подгоняется под новый размер дисплея-наложения
+    void resizeMirror(int width, int height) = 20;
+
+    // true — клавиатура на экране телефона, false — на самом дисплее-наложении
+    void setImeOnPhone(boolean onPhone) = 21;
 }

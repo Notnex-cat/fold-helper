@@ -367,5 +367,6 @@
     <string name="desktop_need_accessibility">Включите службу спецвозможностей Fold Helper</string>
     <string name="desktop_failed">Не удалось запустить рабочий стол (код %1$d)</string>
     <string name="desktop_stopped_screen">Рабочий стол остановлен: изменился размер экрана</string>
+    <string name="desktop_laptop_hint">Клавиатура появится здесь при вводе текста</string>
     <string name="desktop_handle">Закрыть рабочий стол</string>
 </resources>

@@ -6,10 +6,14 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
 
 /**
  * Чёрный экран-якорь сессии «Рабочего стола» и источник ориентации: окно рабочего стола рисует служба спецвозможностей.
@@ -24,7 +28,18 @@ class DesktopActivity : Activity() {
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        val content = View(this).apply { setBackgroundColor(Color.BLACK) }
+        // В режиме ноутбука верх закрыт рабочим столом, а в нижней половине подсказка: сюда приходит системная клавиатура
+        val hint = TextView(this).apply {
+            setText(R.string.desktop_laptop_hint)
+            setTextColor(Color.GRAY)
+            gravity = Gravity.CENTER
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(hint, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
         setContentView(content)
         // Только после setContentView: до него DecorView нет и getInsetsController падает
         window.insetsController?.let {

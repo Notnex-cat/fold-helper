@@ -375,5 +375,6 @@
     <string name="desktop_need_accessibility">Turn on the Fold Helper accessibility service</string>
     <string name="desktop_failed">Could not start the desktop (code %1$d)</string>
     <string name="desktop_stopped_screen">Desktop stopped: the screen size changed</string>
+    <string name="desktop_laptop_hint">The keyboard appears here when you type</string>
     <string name="desktop_handle">Close the desktop</string>
 </resources>

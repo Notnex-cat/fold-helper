@@ -22,6 +22,7 @@ class DesktopService : IDesktopService.Stub() {
     private val lock = Any()
     @Volatile private var virtualDisplay: VirtualDisplay? = null
     @Volatile private var overlayId = -1
+    @Volatile private var mirrorDpi = 0
 
     /** Прежнее значение overlay_display_devices; null — настройки не было. */
     private var previousDevices: String? = null
@@ -39,6 +40,17 @@ class DesktopService : IDesktopService.Stub() {
     }
     private val injectInputEvent: Method by lazy {
         inputManager.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+    }
+
+    private val windowManagerService: Any by lazy {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "window") as IBinder
+        Class.forName("android.view.IWindowManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+    }
+
+    // Метод берётся у интерфейса: класс прокси закрытый, и вызов по его методу не пройдёт
+    private val setDisplayImePolicy: Method by lazy {
+        Class.forName("android.view.IWindowManager")
+            .getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
     }
 
     init {
@@ -63,7 +75,9 @@ class DesktopService : IDesktopService.Stub() {
             started = true
             cleanup()
             previousDevices = readDevices()
-            if (run("settings", "put", "global", DEVICES, "${width}x$height/$dpi,disable_window_interaction") != 0) {
+            // Альбомному дисплею добавляется режим вдвое ниже: для режима ноутбука, переключается без пересоздания дисплея
+            val modes = if (width > height) "${width}x$height/$dpi|${width}x${height / 2}/$dpi" else "${width}x$height/$dpi"
+            if (run("settings", "put", "global", DEVICES, "$modes,disable_window_interaction") != 0) {
                 cleanup()
                 return -3
             }
@@ -74,6 +88,7 @@ class DesktopService : IDesktopService.Stub() {
                 return -1
             }
             overlayId = id
+            mirrorDpi = dpi
             try {
                 virtualDisplay = Class.forName("android.hardware.display.DisplayManager")
                     .getMethod(
@@ -117,6 +132,25 @@ class DesktopService : IDesktopService.Stub() {
     override fun injectKey(event: KeyEvent) = inject(event)
 
     override fun stop() = cleanup()
+
+    override fun resizeMirror(width: Int, height: Int) {
+        try {
+            virtualDisplay?.resize(width, height, mirrorDpi)
+        } catch (e: Exception) {
+            Log.e(TAG, "desktop: resize failed", e)
+        }
+    }
+
+    override fun setImeOnPhone(onPhone: Boolean) {
+        val id = overlayId
+        if (id < 0) return
+        try {
+            setDisplayImePolicy.invoke(windowManagerService, id, if (onPhone) IME_FALLBACK_DISPLAY else IME_LOCAL)
+            Log.i(TAG, "desktop: ime on phone=$onPhone")
+        } catch (e: Exception) {
+            Log.e(TAG, "desktop: ime policy failed", e)
+        }
+    }
 
     private fun inject(event: InputEvent) {
         val id = overlayId
@@ -198,6 +232,8 @@ class DesktopService : IDesktopService.Stub() {
 
     private companion object {
         const val DEVICES = "overlay_display_devices"
+        const val IME_LOCAL = 0
+        const val IME_FALLBACK_DISPLAY = 1
         const val START_WAIT_MS = 30_000L
         const val OVERLAY_WAIT_MS = 5000L
     }
