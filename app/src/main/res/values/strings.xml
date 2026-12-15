@@ -250,6 +250,7 @@
     <string name="tile_left">Left gesture</string>
     <string name="tile_left_off">Off</string>
     <string name="tile_left_on">On</string>
+    <string name="tile_desktop">Desktop</string>
     <string name="tile_power">Pass-through</string>
     <string name="tile_power_on">Bypassing battery</string>
     <string name="tile_power_off">Through battery</string>

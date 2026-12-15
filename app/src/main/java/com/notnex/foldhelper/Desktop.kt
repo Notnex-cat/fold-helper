@@ -45,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
@@ -70,9 +71,11 @@ object Desktop {
     private const val MAX_DESKTOP_DPI = 400
     private const val DPI_STEP = 10
     private const val IME_POLICY_LOCAL = 0
-    private const val IME_POLICY_HIDE = 2
 
     private var active = false
+
+    /** Идёт ли сессия: за этим следит плитка в шторке. */
+    val running = MutableStateFlow(false)
     private var job: Job? = null
     private var activity: Activity? = null
     private var appContext: Context? = null
@@ -121,8 +124,11 @@ object Desktop {
         this.activity = activity
         if (active) return
         active = true
+        running.value = true
         val context = activity.applicationContext
         appContext = context
+        // Остаток упавшей сессии: сначала вернуть выключенный show_ime_with_hard_keyboard
+        DesktopLanguage.restoreSoftIme(context)
         job = appScope.launch {
             try {
                 if (!ensureAccessibility(context)) {
@@ -157,6 +163,8 @@ object Desktop {
     fun stop() {
         if (!active) return
         active = false
+        running.value = false
+        appContext?.let { DesktopLanguage.restoreSoftIme(it) }
         job?.cancel()
         job = null
         displayListener?.let { displayManager?.unregisterDisplayListener(it) }
@@ -348,12 +356,13 @@ object Desktop {
         val landscape = width > height
         val rowHeight = height / 2
         val frame = FrameLayout(accessibility).apply {
+            isMotionEventSplittingEnabled = true
             // Непрозрачный фон обязателен: окно с SurfaceView иначе считается прозрачным везде,
             // где нет фона, и в режиме ноутбука сквозь клавиатуру видна подложка
             setBackgroundColor(Color.BLACK)
             addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP))
             if (landscape) {
-                val row = DesktopLaptopRow(accessibility, cursor, ::sendReport, ::sendMotion).apply { visibility = View.GONE }
+                val row = DesktopLaptopRow(accessibility, cursor, ::sendReport, ::switchLanguage, ::sendMotion).apply { visibility = View.GONE }
                 laptopRow = row
                 addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight, Gravity.BOTTOM))
             }
@@ -576,8 +585,7 @@ object Desktop {
             try {
                 bound.resizeMirror(size.x, size.y)
                 if (switched) {
-                    // В режиме ноутбука клавиатура наша: системная на дисплее-наложении скрыта
-                    bound.setImePolicy(if (half) IME_POLICY_HIDE else IME_POLICY_LOCAL)
+                    bound.setImePolicy(IME_POLICY_LOCAL)
                     if (half) bound.keyboardOpen() else bound.keyboardClose()
                 }
             } catch (e: DeadObjectException) {
@@ -597,7 +605,26 @@ object Desktop {
         area.layoutParams = params
         laptopRow?.visibility = if (on) View.VISIBLE else View.GONE
         cursor?.visibility = if (on) View.VISIBLE else View.GONE
-        if (on) cursor?.center() else laptopRow?.keyboard?.reset()
+        if (on) {
+            cursor?.center()
+            // Системная клавиатура на дисплее не всплывает; метка 🌐 — язык текущего подтипа
+            appContext?.let { DesktopLanguage.suppressSoftIme(it) }
+            showLanguage()
+        } else {
+            laptopRow?.keyboard?.reset()
+            appContext?.let { DesktopLanguage.restoreSoftIme(it) }
+        }
+    }
+
+    /** 🌐: следующий язык системной клавиатуры; раскладка нашей HID-клавиатуры идёт за ним. */
+    private fun switchLanguage() {
+        appContext?.let { DesktopLanguage.next(it) }
+        showLanguage()
+    }
+
+    private fun showLanguage() {
+        val label = appContext?.let { DesktopLanguage.label(it) } ?: return
+        laptopRow?.keyboard?.setLanguage(label)
     }
 
     private fun sendMotion(event: MotionEvent) {

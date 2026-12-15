@@ -245,6 +245,7 @@
     <string name="tile_left">Жест слева</string>
     <string name="tile_left_off">Отключён</string>
     <string name="tile_left_on">Работает</string>
+    <string name="tile_desktop">Рабочий стол</string>
     <string name="tile_power">Прямое питание</string>
     <string name="tile_power_on">Мимо аккумулятора</string>
     <string name="tile_power_off">Через аккумулятор</string>

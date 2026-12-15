@@ -13,22 +13,39 @@ import android.view.View
 
 /**
  * Экранная клавиатура режима ноутбука: ПК-раскладка ЙЦУКЕН, клавиши шлют HID usage по физическому положению,
- * раскладку переводит сама система. Отчёты уходят в [onReport] (8 байт boot-клавиатуры).
+ * раскладку переводит сама система. Отчёты уходят в [onReport] (8 байт boot-клавиатуры), 🌐 вызывает [onGlobe].
  */
-class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Unit) : View(context) {
+class DesktopKeyboard(
+    context: Context,
+    private val onReport: (ByteArray) -> Unit,
+    private val onGlobe: () -> Unit,
+    /** Набор физически зажатых модификаторов изменился (тачпад следит за Shift и Ctrl). */
+    private val onModifiersChanged: () -> Unit = {},
+) : View(context) {
 
     private class Key(
-        val label: String,
-        /** Латинская подпись в углу. */
-        val latin: String?,
+        /** Подпись в русской раскладке (у клавиш без пары — единственная). */
+        val ru: String,
+        /** Подпись в английской раскладке; null — клавиша от языка не зависит. */
+        val en: String?,
         val usage: Int,
         val weight: Float,
         /** Бит модификатора для Shift/Ctrl/Alt, иначе 0. */
         val modifier: Int = 0,
-        /** 🌐: Ctrl+Space, без автоповтора. */
+        /** 🌐: переключение языка, в систему не шлётся. */
         val globe: Boolean = false,
     ) {
         val rect = RectF()
+
+        /** Крупная подпись и мелкая в углу: меняются местами вместе с языком. */
+        var label = ru
+        var corner = en
+
+        fun showLanguage(russian: Boolean) {
+            if (en == null) return
+            label = if (russian) ru else en
+            corner = if (russian) en else ru
+        }
         val repeats get() = modifier == 0 && !globe && usage != CAPS
     }
 
@@ -42,7 +59,7 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
         listOf(Key("Shift", null, 0, 2.25f, MOD_SHIFT)) + letters("ЯЧСМИТЬБЮ.", "ZXCVBNM,./", intArrayOf(0x1D, 0x1B, 0x06, 0x19, 0x05, 0x11, 0x10, 0x36, 0x37, 0x38)) +
             listOf(Key("Shift", null, 0, 2.75f, MOD_SHIFT)),
         listOf(
-            Key("Ctrl", null, 0, 1.5f, MOD_CTRL), Key("Alt", null, 0, 1.5f, MOD_ALT), Key("🌐", null, 0x2C, 1.5f, globe = true),
+            Key("Ctrl", null, 0, 1.5f, MOD_CTRL), Key("Alt", null, 0, 1.5f, MOD_ALT), Key("🌐", null, 0, 1.5f, globe = true),
             Key("", null, 0x2C, 6.5f), Key("←", null, 0x50, 1f), Key("↑", null, 0x52, 1f), Key("↓", null, 0x51, 1f), Key("→", null, 0x4F, 1f),
         ),
     )
@@ -56,6 +73,12 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
 
     /** Нажатые пальцами клавиши по номеру пальца. */
     private val held = LinkedHashMap<Int, Key>()
+
+    /** Модификаторы, лежащие под пальцами прямо сейчас, по номеру пальца. */
+    private val modTouches = LinkedHashMap<Int, Key>()
+
+    /** Залипший бит этого модификатора до нажатия: к нему возвращаемся, если тачпад использовал зажатый модификатор. */
+    private val stickyBefore = HashMap<Int, Int>()
 
     /** Залипшие модификаторы: держатся до следующей обычной клавиши. */
     private var sticky = 0
@@ -96,12 +119,12 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
     override fun onDraw(canvas: Canvas) {
         val radius = 8 * density
         for (row in rows) for (key in row) {
-            val pressed = held.containsValue(key) || (key.modifier != 0 && sticky and key.modifier != 0)
+            val pressed = held.containsValue(key) || modTouches.containsValue(key) || (key.modifier != 0 && sticky and key.modifier != 0)
             fill.color = if (pressed) 0xFF5A5A5A.toInt() else 0xFF2B2B2B.toInt()
             canvas.drawRoundRect(key.rect, radius, radius, fill)
             val baseline = key.rect.centerY() - (labelPaint.descent() + labelPaint.ascent()) / 2
             canvas.drawText(key.label, key.rect.centerX(), baseline, labelPaint)
-            key.latin?.let { canvas.drawText(it, key.rect.right - latinPaint.measureText(it) - 4 * density, key.rect.top + latinPaint.textSize + 2 * density, latinPaint) }
+            key.corner?.let { canvas.drawText(it, key.rect.right - latinPaint.measureText(it) - 4 * density, key.rect.top + latinPaint.textSize + 2 * density, latinPaint) }
         }
     }
 
@@ -112,9 +135,27 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
                 keyAt(event.getX(index), event.getY(index))?.let { press(event.getPointerId(index), it) }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> release(event.getPointerId(event.actionIndex))
-            MotionEvent.ACTION_CANCEL -> held.keys.toList().forEach(::release)
+            MotionEvent.ACTION_CANCEL -> (held.keys + modTouches.keys).toList().forEach(::release)
         }
         return true
+    }
+
+    /** Биты HID-модификаторов, зажатых пальцем сейчас. */
+    val physicalModifiers: Int get() = modTouches.values.fold(0) { bits, key -> bits or key.modifier }
+
+    /**
+     * Тачпад использовал зажатый модификатор (Shift — прокрутка, Ctrl — кнопка мыши): он не должен залипнуть
+     * и уйти в HID, поэтому залипание возвращается к состоянию до нажатия.
+     */
+    fun consumeModifiers(mask: Int) {
+        for ((pointer, key) in modTouches) {
+            if (key.modifier and mask == 0) continue
+            val restored = (sticky and key.modifier.inv()) or (stickyBefore[pointer] ?: 0)
+            if (restored != sticky) {
+                sticky = restored
+                invalidate()
+            }
+        }
     }
 
     private fun keyAt(x: Float, y: Float): Key? {
@@ -123,14 +164,21 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
     }
 
     private fun press(pointer: Int, key: Key) {
+        if (key.globe) {
+            onGlobe()
+            return
+        }
         if (key.modifier != 0) {
+            // В HID модификатор не уходит сразу: он применится к следующей клавише, а тачпад может его перехватить
+            modTouches[pointer] = key
+            stickyBefore[pointer] = sticky and key.modifier
             sticky = sticky xor key.modifier
-            send(sticky or holdMods, heldCodes())
             invalidate()
+            onModifiersChanged()
             return
         }
         if (held.isEmpty()) {
-            holdMods = sticky or (if (key.globe) MOD_CTRL else 0)
+            holdMods = sticky
             sticky = 0
         }
         held[pointer] = key
@@ -144,6 +192,12 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
     }
 
     private fun release(pointer: Int) {
+        if (modTouches.remove(pointer) != null) {
+            stickyBefore.remove(pointer)
+            invalidate()
+            onModifiersChanged()
+            return
+        }
         val key = held.remove(pointer) ?: return
         if (repeatKey === key) {
             repeatKey = null
@@ -164,6 +218,14 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
         onReport(report)
     }
 
+    /** Язык: подпись клавиши 🌐 (код языка) и подписи букв — крупно язык раскладки, в углу второй. Не «RU» считается английским. */
+    fun setLanguage(label: String) {
+        rows.flatten().forEach {
+            if (it.globe) it.label = label else it.showLanguage(label == "RU")
+        }
+        invalidate()
+    }
+
     /** Снимает всё нажатое и залипшее: при выходе из режима система не должна остаться с зажатой клавишей. */
     fun reset() {
         handler.removeCallbacks(repeat)
@@ -171,6 +233,9 @@ class DesktopKeyboard(context: Context, private val onReport: (ByteArray) -> Uni
         held.clear()
         sticky = 0
         holdMods = 0
+        modTouches.clear()
+        stickyBefore.clear()
+        onModifiersChanged()
         onReport(ByteArray(8))
         invalidate()
     }

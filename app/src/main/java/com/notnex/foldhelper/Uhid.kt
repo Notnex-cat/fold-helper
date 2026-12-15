@@ -58,18 +58,18 @@ class Uhid {
     private fun newEvent(type: Int): ByteBuffer =
         ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.LITTLE_ENDIAN).also { it.putInt(type) }
 
-    private companion object {
-        const val UHID_DESTROY = 1
-        const val UHID_CREATE2 = 11
-        const val UHID_INPUT2 = 12
-        const val EVENT_SIZE = 4376 // sizeof(struct uhid_event), packed: 4 + 4372; длиннее нельзя — хвост ушёл бы отдельной записью
-        const val BUS_USB: Short = 0x03
-        const val VENDOR = 0x18d1
-        const val PRODUCT = 0x4fd1
+    companion object {
         const val NAME = "Fold Helper Keyboard"
+        private const val UHID_DESTROY = 1
+        private const val UHID_CREATE2 = 11
+        private const val UHID_INPUT2 = 12
+        const val EVENT_SIZE = 4376 // sizeof(struct uhid_event), packed: 4 + 4372; длиннее нельзя — хвост ушёл бы отдельной записью
+        private const val BUS_USB: Short = 0x03
+        private const val VENDOR = 0x18d1
+        private const val PRODUCT = 0x4fd2 // 0x4fd1 занят: на нём навсегда остался override раскладки от прототипа
 
         /** Стандартный дескриптор boot-клавиатуры: 8 бит модификаторов, резерв, 5 светодиодов, 6 кодов 0..0x65. */
-        val DESCRIPTOR = intArrayOf(
+        private val DESCRIPTOR = intArrayOf(
             0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
             0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0x95, 0x01, 0x75, 0x08, 0x81, 0x01,
             0x95, 0x05, 0x75, 0x01, 0x05, 0x08, 0x19, 0x01, 0x29, 0x05, 0x91, 0x02, 0x95, 0x01, 0x75, 0x03, 0x91, 0x01,

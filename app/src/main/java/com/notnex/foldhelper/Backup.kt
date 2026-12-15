@@ -31,6 +31,7 @@ object Backup {
     private fun portable(key: String): Boolean =
         key != Key.LAST_SCREEN && key != Key.LAST_APPLY_AT && key != Key.PENDING_DPI && key != Key.LINKS_STATUS && key != Key.LINKS_SINCE &&
             key != Key.REFRESH_FORCED && key != Key.REFRESH_MAX_FORCED && key != Key.HIDDEN_ICONS &&
+            key != Key.DESKTOP_SAVED_SHOW_IME &&
             !key.startsWith("seen_") && !key.startsWith("battery_") && !key.startsWith("net_") && !key.startsWith("restore_") &&
             (!key.startsWith("update_") || key == Key.UPDATE_CHECK)
 

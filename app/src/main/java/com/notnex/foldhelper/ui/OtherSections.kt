@@ -170,6 +170,8 @@ internal fun DesktopSection(state: UiState, actions: Actions) {
                 context.startActivity(Intent(context, DesktopActivity::class.java))
             }
         }
+        RowDivider()
+        ActionRow(stringResource(R.string.add_tile), onClick = actions::addDesktopTile)
     }
 }
 

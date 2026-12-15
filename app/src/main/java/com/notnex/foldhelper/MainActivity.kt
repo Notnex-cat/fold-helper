@@ -382,6 +382,9 @@ class MainActivity : ComponentActivity(), Actions {
     override fun addPassThroughTile() =
         requestTile(PassThroughTileService::class.java, getString(R.string.tile_power), R.drawable.ic_tile_power)
 
+    override fun addDesktopTile() =
+        requestTile(DesktopTileService::class.java, getString(R.string.tile_desktop), R.drawable.ic_tile_desktop)
+
     private fun requestTile(service: Class<*>, label: String, icon: Int) {
         getSystemService(StatusBarManager::class.java).requestAddTileService(
             ComponentName(this, service), label, Icon.createWithResource(this, icon), mainExecutor,

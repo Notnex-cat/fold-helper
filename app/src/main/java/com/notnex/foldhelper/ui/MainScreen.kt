@@ -135,6 +135,7 @@ interface Actions {
     fun setBlockLeft(on: Boolean)
     fun addTile()
     fun addPassThroughTile()
+    fun addDesktopTile()
     fun setGestureHint(shown: Boolean)
     fun setNetSpeed(shown: Boolean)
     fun setBatteryBackground(shown: Boolean)
