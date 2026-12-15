@@ -23,6 +23,10 @@ class DesktopService : IDesktopService.Stub() {
     @Volatile private var virtualDisplay: VirtualDisplay? = null
     @Volatile private var overlayId = -1
     @Volatile private var mirrorDpi = 0
+    @Volatile private var mirrorWidth = 0
+    @Volatile private var mirrorHeight = 0
+    private val layouts = DesktopLayouts({ overlayId }, { Pair(mirrorWidth, mirrorHeight) })
+    private val screenRecording = ScreenRecording()
     @Volatile private var uhid: Uhid? = null
 
     /** Прежнее значение overlay_display_devices; null — настройки не было. */
@@ -104,6 +108,8 @@ class DesktopService : IDesktopService.Stub() {
             }
             overlayId = id
             mirrorDpi = dpi
+            mirrorWidth = width
+            mirrorHeight = height
             try {
                 virtualDisplay = Class.forName("android.hardware.display.DisplayManager")
                     .getMethod(
@@ -151,6 +157,8 @@ class DesktopService : IDesktopService.Stub() {
     override fun resizeMirror(width: Int, height: Int) {
         try {
             virtualDisplay?.resize(width, height, mirrorDpi)
+            mirrorWidth = width
+            mirrorHeight = height
         } catch (e: Exception) {
             Log.e(TAG, "desktop: resize failed", e)
         }
@@ -190,6 +198,41 @@ class DesktopService : IDesktopService.Stub() {
         } catch (e: Exception) {
             Log.e(TAG, "desktop: close apps failed", e)
         }
+    }
+
+    override fun closeActiveWindow(): Int = windowCall("close active") { layouts.closeActive() }
+
+    override fun toggleMaximizeActive(): Int = windowCall("maximize active") { layouts.toggleMaximizeActive() }
+
+    override fun startRecording(path: String): Int = try {
+        screenRecording.start(overlayId, mirrorWidth, mirrorHeight, path)
+    } catch (e: Exception) {
+        Log.e(TAG, "desktop: start recording failed", e)
+        -3
+    }
+
+    override fun stopRecording() = screenRecording.stop()
+
+    override fun saveLayout(): String = try {
+        layouts.save()
+    } catch (e: Exception) {
+        Log.e(TAG, "desktop: save layout failed", e)
+        ""
+    }
+
+    override fun restoreLayout(json: String) {
+        try {
+            layouts.restore(json)
+        } catch (e: Exception) {
+            Log.e(TAG, "desktop: restore layout failed", e)
+        }
+    }
+
+    private fun windowCall(what: String, block: () -> Int): Int = try {
+        block()
+    } catch (e: Exception) {
+        Log.e(TAG, "desktop: $what failed", e)
+        -1
     }
 
     override fun setDensity(dpi: Int) {
@@ -275,6 +318,7 @@ class DesktopService : IDesktopService.Stub() {
 
     /** Идемпотентно: вызывается из start, stop, destroy и при гибели приложения. */
     private fun cleanup() = synchronized(lock) {
+        screenRecording.stop()
         overlayId = -1
         closeKeyboard()
         try {

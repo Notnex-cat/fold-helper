@@ -393,4 +393,19 @@
     <string name="desktop_open_app">Open Fold Helper</string>
     <string name="desktop_close_all">Close all apps</string>
     <string name="desktop_back_to_desktop">Back to desktop</string>
+    <string name="desktop_maximize">Maximize or restore window</string>
+    <string name="desktop_close_window">Close window</string>
+    <string name="desktop_input_touch">Touch</string>
+    <string name="desktop_input_pad">Pad</string>
+    <string name="desktop_orientation_landscape">Orientation: landscape</string>
+    <string name="desktop_orientation_portrait">Orientation: portrait</string>
+    <string name="desktop_flip">Rotate 180°</string>
+    <string name="desktop_record_start">● Record screen</string>
+    <string name="desktop_record_stop">■ Stop recording</string>
+    <string name="desktop_record_saved">Recording saved: Movies/Fold Helper</string>
+    <string name="desktop_record_failed">Could not start recording (code %1$d)</string>
+    <string name="desktop_layout_save">Save window layout</string>
+    <string name="desktop_layout_restore">Restore window layout</string>
+    <string name="desktop_layout_saved">Layout saved: %1$d windows</string>
+    <string name="desktop_layout_none">No saved layout</string>
 </resources>

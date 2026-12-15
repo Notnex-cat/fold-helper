@@ -66,7 +66,7 @@ object Desktop {
     private const val BIND_WAIT_MS = 8000L
     private const val LAPTOP_ON_ANGLE = 150f
     private const val LAPTOP_OFF_ANGLE = 165f
-    private const val LAPTOP_HOLD_MS = 400L
+    private const val LAPTOP_HOLD_MS = 300L
     private const val REVEAL_TIMEOUT_MS = 2000L
     private const val REVEAL_SETTLE_MS = 300L
     internal const val DEFAULT_ZOOM = 130
@@ -81,7 +81,7 @@ object Desktop {
     /** Идёт ли сессия: за этим следит плитка в шторке. */
     val running = MutableStateFlow(false)
     private var job: Job? = null
-    private var activity: Activity? = null
+    private var activity: DesktopActivity? = null
     private var appContext: Context? = null
     @Volatile private var service: IDesktopService? = null
     private var args: Shizuku.UserServiceArgs? = null
@@ -113,6 +113,9 @@ object Desktop {
     private var pendingLaptop: Boolean? = null
     private var surfaceView: SurfaceView? = null
     private var panel: DesktopPanel? = null
+    private var padGestures: TouchpadGestures? = null
+    private var transition: DesktopTransition? = null
+    private var recordWatch: Job? = null
     private var rootParams: WindowManager.LayoutParams? = null
 
     /** Кнопка возврата, пока рабочий стол спрятан ради экрана телефона. */
@@ -142,7 +145,7 @@ object Desktop {
     private var fullModeId = 0
     private var halfModeId = 0
 
-    fun start(activity: Activity) {
+    fun start(activity: DesktopActivity) {
         this.activity = activity
         if (active) return
         active = true
@@ -186,7 +189,7 @@ object Desktop {
     }
 
     /** Идемпотентно: закрывает окно, останавливает службу и закрывает activity. Службу спецвозможностей не выключает. */
-    fun stop() {
+    fun stop(finishActivity: Boolean = true) {
         if (!active) return
         active = false
         running.value = false
@@ -248,6 +251,8 @@ object Desktop {
                 } catch (e: Exception) {
                     Log.w(TAG, "desktop: stop failed", e)
                 }
+                // Служба остановила запись при очистке: файл надо показать в галерее
+                withContext(Dispatchers.Main) { appContext?.let { if (DesktopRecorder.recording.value) DesktopRecorder.stopped(it) } }
                 if (boundArgs != null && boundConnection != null) {
                     try {
                         Shizuku.unbindUserService(boundArgs, boundConnection, true)
@@ -257,8 +262,20 @@ object Desktop {
                 }
             }
         }
-        activity?.finish()
+        if (finishActivity) activity?.finish()
         activity = null
+        recordWatch?.cancel()
+        recordWatch = null
+        padGestures = null
+        transition?.cancel()
+        transition = null
+    }
+
+    /** Новая сессия с другой ориентацией: подложка остаётся, дисплей-наложение пересоздаётся (окна приложений уедут на телефон). */
+    fun restart() {
+        val anchor = activity ?: return
+        stop(finishActivity = false)
+        anchor.restartSession()
     }
 
     /** Кнопка «Назад» в рабочий стол. */
@@ -364,6 +381,13 @@ object Desktop {
             }
             contentDescription = context.getString(R.string.desktop_handle)
         }
+        // Во время записи ручка красная
+        recordWatch?.cancel()
+        recordWatch = appScope.launch {
+            DesktopRecorder.recording.collect { recording ->
+                (handle.background as? GradientDrawable)?.setColor(if (recording) 0xCCD32F2F.toInt() else 0x66000000)
+            }
+        }
         val panel = DesktopPanel(accessibility, panelHost)
         this.panel = panel
         handle.setOnClickListener {
@@ -374,6 +398,8 @@ object Desktop {
         // Палец идёт по экрану, курсор — по пикселям наложения: скорость на экране остаётся прежней
         cursor.pixelScale = overlayWidth.toFloat() / screenWidth
         this.cursor = cursor
+        padGestures = TouchpadGestures(density, cursor, ::sendMotion)
+        updateCursor()
         // Картинка рабочего стола с курсором, ручкой и панелью; в режиме ноутбука занимает верхнюю половину
         val area = FrameLayout(accessibility).apply {
             addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -404,6 +430,12 @@ object Desktop {
                 val row = DesktopLaptopRow(accessibility, cursor, ::sendReport, ::switchLanguage, ::sendMotion).apply { visibility = View.GONE }
                 laptopRow = row
                 addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight, Gravity.BOTTOM))
+            }
+        }
+        laptopRow?.let { row ->
+            transition = DesktopTransition(accessibility, frame, area, surfaceView, row, rowHeight) {
+                updateCursor()
+                if (laptopUi) cursor.center()
             }
         }
         val params = WindowManager.LayoutParams(
@@ -445,6 +477,49 @@ object Desktop {
         }
 
         override fun laptopMode(): String = laptopPref()
+
+        override fun laptopAvailable(): Boolean = screenWidth > screenHeight
+
+        override fun onCloseWindow() {
+            service?.let { DesktopActions.closeActive(it, ::stop) }
+        }
+
+        override fun onToggleMaximize() {
+            service?.let { DesktopActions.toggleMaximize(it, ::stop) }
+        }
+
+        override fun onRecord() {
+            val context = appContext ?: return
+            service?.let { DesktopActions.toggleRecording(context, it, ::stop) }
+        }
+
+        override fun onFlip() {
+            appContext?.let { prefs(it).edit().putBoolean(Key.DESKTOP_FLIPPED, !prefs(it).getBoolean(Key.DESKTOP_FLIPPED, false)).apply() }
+            activity?.applyOrientation()
+        }
+
+        override fun onToggleOrientation() {
+            appContext?.let { prefs(it).edit().putBoolean(Key.DESKTOP_PORTRAIT, !prefs(it).getBoolean(Key.DESKTOP_PORTRAIT, false)).apply() }
+            restart()
+        }
+
+        override fun inputMode(): String = if (inputPad()) "pad" else "touch"
+
+        override fun onInputMode(mode: String) {
+            appContext?.let { prefs(it).edit().putString(Key.DESKTOP_INPUT, mode).apply() }
+            updateCursor()
+            if (mode == "pad" && !laptopUi) cursor?.center()
+        }
+
+        override fun onSaveLayout() {
+            val context = appContext ?: return
+            service?.let { DesktopActions.saveLayout(context, it, ::stop) }
+        }
+
+        override fun onRestoreLayout() {
+            val context = appContext ?: return
+            service?.let { DesktopActions.restoreLayout(context, it, ::stop) }
+        }
 
         override fun onCycleLaptop(): String {
             val next = when (laptopPref()) {
@@ -721,12 +796,17 @@ object Desktop {
         Log.i(TAG, "desktop: laptop=$on angle=$angle")
         val view = modeView ?: return
         val params = modeParams ?: return
-        params.preferredDisplayModeId = if (on) halfModeId else fullModeId
-        try {
-            modeManager?.updateViewLayout(view, params)
-        } catch (e: Exception) {
-            Log.w(TAG, "desktop: mode request failed", e)
+        val request: () -> Unit = {
+            params.preferredDisplayModeId = if (on) halfModeId else fullModeId
+            try {
+                modeManager?.updateViewLayout(view, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: mode request failed", e)
+            }
         }
+        // Окно спрятано ради экрана телефона — снимать нечего, переход без анимации
+        val animated = transition
+        if (animated == null || phoneShown || root?.visibility != View.VISIBLE) request() else animated.begin(on, request)
     }
 
     /** Дисплей-наложение сменил размер: зеркало, буфер, окно и клавиатура подстраиваются под него. */
@@ -744,6 +824,7 @@ object Desktop {
         cursor?.setDisplaySize(size.x, size.y)
         val switched = half != laptopUi
         if (switched) setLaptopUi(half)
+        transition?.overlayResized()
         val bound = service ?: return
         appScope.launch(Dispatchers.IO) {
             try {
@@ -767,8 +848,9 @@ object Desktop {
         val params = area.layoutParams as FrameLayout.LayoutParams
         params.height = if (on) screenHeight / 2 else ViewGroup.LayoutParams.MATCH_PARENT
         area.layoutParams = params
-        laptopRow?.visibility = if (on) View.VISIBLE else View.GONE
-        cursor?.visibility = if (on) View.VISIBLE else View.GONE
+        // Ряд клавиатуры во время перехода двигает DesktopTransition
+        if (transition?.active != true) laptopRow?.visibility = if (on) View.VISIBLE else View.GONE
+        updateCursor()
         if (on) {
             cursor?.center()
             // Системная клавиатура на дисплее не всплывает; метка 🌐 — язык текущего подтипа
@@ -789,6 +871,13 @@ object Desktop {
     private fun showLanguage() {
         val label = appContext?.let { DesktopLanguage.label(it) } ?: return
         laptopRow?.keyboard?.setLanguage(label)
+    }
+
+    private fun inputPad(): Boolean = appContext?.let { prefs(it).getString(Key.DESKTOP_INPUT, "touch") } == "pad"
+
+    /** Курсор виден в режиме ноутбука и когда вся картинка работает как тачпад. */
+    private fun updateCursor() {
+        cursor?.visibility = if (transition?.active != true && (laptopUi || inputPad())) View.VISIBLE else View.GONE
     }
 
     private fun sendMotion(event: MotionEvent) {
@@ -821,6 +910,8 @@ object Desktop {
             if (shown) panel?.visibility = View.GONE
         }
         if (swallowTouch) return true
+        // Pad: вся картинка — тачпад, пальцем по ней двигается курсор
+        if (inputPad()) return padGestures?.onTouch(event) ?: true
         val copy = MotionEvent.obtain(event)
         if (view.width != mirrorWidth || view.height != mirrorHeight) {
             copy.transform(Matrix().apply { setScale(mirrorWidth / view.width.toFloat(), mirrorHeight / view.height.toFloat()) })

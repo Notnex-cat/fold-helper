@@ -385,4 +385,19 @@
     <string name="desktop_open_app">Открыть Fold Helper</string>
     <string name="desktop_close_all">Закрыть все приложения</string>
     <string name="desktop_back_to_desktop">Вернуться на рабочий стол</string>
+    <string name="desktop_maximize">Развернуть окно или вернуть размер</string>
+    <string name="desktop_close_window">Закрыть окно</string>
+    <string name="desktop_input_touch">Касание</string>
+    <string name="desktop_input_pad">Pad</string>
+    <string name="desktop_orientation_landscape">Ориентация: альбомная</string>
+    <string name="desktop_orientation_portrait">Ориентация: портретная</string>
+    <string name="desktop_flip">Повернуть на 180°</string>
+    <string name="desktop_record_start">● Запись экрана</string>
+    <string name="desktop_record_stop">■ Остановить запись</string>
+    <string name="desktop_record_saved">Запись сохранена: Movies/Fold Helper</string>
+    <string name="desktop_record_failed">Не удалось начать запись (код %1$d)</string>
+    <string name="desktop_layout_save">Сохранить расположение</string>
+    <string name="desktop_layout_restore">Открыть расположение</string>
+    <string name="desktop_layout_saved">Расположение сохранено, окон: %1$d</string>
+    <string name="desktop_layout_none">Нет сохранённого расположения</string>
 </resources>

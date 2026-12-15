@@ -42,4 +42,19 @@ interface IDesktopService {
 
     // Закрывает приложения на дисплее-наложении (корневые задачи Samsung и лаунчер остаются)
     void closeAllApps() = 28;
+
+    // Активное окно (верхняя задача приложения на дисплее-наложении): закрыть и развернуть/вернуть; номер задачи или -1
+    int closeActiveWindow() = 29;
+
+    int toggleMaximizeActive() = 30;
+
+    // Запись экрана дисплея-наложения в файл: 0 — пошла, иначе отрицательный код
+    int startRecording(String path) = 31;
+
+    void stopRecording() = 32;
+
+    // Расположение окон приложений: JSON с компонентами и границами
+    String saveLayout() = 33;
+
+    void restoreLayout(String json) = 34;
 }

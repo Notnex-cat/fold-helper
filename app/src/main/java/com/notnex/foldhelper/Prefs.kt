@@ -48,6 +48,14 @@ object Key {
     const val DESKTOP_ZOOM = "desktop_zoom"
     /** Режим ноутбука «Рабочего стола»: auto (по шарниру), on или off. */
     const val DESKTOP_LAPTOP = "desktop_laptop"
+    /** Подложка «Рабочего стола» повёрнута на 180°. */
+    const val DESKTOP_FLIPPED = "desktop_flipped"
+    /** Рабочий стол в портретной ориентации. */
+    const val DESKTOP_PORTRAIT = "desktop_portrait"
+    /** Ввод по рабочему столу: touch (касание пальцем) или pad (вся картинка как тачпад). */
+    const val DESKTOP_INPUT = "desktop_input"
+    /** Сохранённое расположение окон (JSON). Привязано к этому телефону, не переносится. */
+    const val DESKTOP_LAYOUT = "desktop_layout"
     /** Прежнее значение show_ime_with_hard_keyboard, пока режим ноутбука его выключил (иначе Gboard всплывает на дисплее). Не переносится. */
     const val DESKTOP_SAVED_SHOW_IME = "desktop_saved_show_ime"
     const val LINKS = "links"
