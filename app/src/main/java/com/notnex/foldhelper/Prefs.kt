@@ -50,8 +50,6 @@ object Key {
     const val DESKTOP_LAPTOP = "desktop_laptop"
     /** Подложка «Рабочего стола» повёрнута на 180°. */
     const val DESKTOP_FLIPPED = "desktop_flipped"
-    /** Рабочий стол в портретной ориентации. */
-    const val DESKTOP_PORTRAIT = "desktop_portrait"
     /** Ввод по рабочему столу: touch (касание пальцем) или pad (вся картинка как тачпад). */
     const val DESKTOP_INPUT = "desktop_input"
     /** Сохранённое расположение окон (JSON). Привязано к этому телефону, не переносится. */

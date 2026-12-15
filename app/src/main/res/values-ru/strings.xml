@@ -368,6 +368,7 @@
     <string name="desktop_accessibility_description">Показывает рабочий стол поверх экрана телефона и передаёт ему касания. Ничего не читает с экрана.</string>
     <string name="desktop_need_accessibility">Включите службу спецвозможностей Fold Helper</string>
     <string name="desktop_failed">Не удалось запустить рабочий стол (код %1$d)</string>
+    <string name="desktop_open_phone">Откройте телефон</string>
     <string name="desktop_stopped_screen">Рабочий стол остановлен: изменился размер экрана</string>
     <string name="desktop_laptop_hint">Клавиатура появится здесь при вводе текста</string>
     <string name="desktop_handle">Панель рабочего стола</string>
@@ -389,8 +390,6 @@
     <string name="desktop_close_window">Закрыть окно</string>
     <string name="desktop_input_touch">Касание</string>
     <string name="desktop_input_pad">Pad</string>
-    <string name="desktop_orientation_landscape">Ориентация: альбомная</string>
-    <string name="desktop_orientation_portrait">Ориентация: портретная</string>
     <string name="desktop_flip">Повернуть на 180°</string>
     <string name="desktop_record_start">● Запись экрана</string>
     <string name="desktop_record_stop">■ Остановить запись</string>

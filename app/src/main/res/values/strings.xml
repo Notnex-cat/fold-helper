@@ -376,6 +376,7 @@
     <string name="desktop_accessibility_description">Shows the desktop over the phone screen and passes touches to it. Reads nothing from the screen.</string>
     <string name="desktop_need_accessibility">Turn on the Fold Helper accessibility service</string>
     <string name="desktop_failed">Could not start the desktop (code %1$d)</string>
+    <string name="desktop_open_phone">Unfold the phone</string>
     <string name="desktop_stopped_screen">Desktop stopped: the screen size changed</string>
     <string name="desktop_laptop_hint">The keyboard appears here when you type</string>
     <string name="desktop_handle">Desktop panel</string>
@@ -397,8 +398,6 @@
     <string name="desktop_close_window">Close window</string>
     <string name="desktop_input_touch">Touch</string>
     <string name="desktop_input_pad">Pad</string>
-    <string name="desktop_orientation_landscape">Orientation: landscape</string>
-    <string name="desktop_orientation_portrait">Orientation: portrait</string>
     <string name="desktop_flip">Rotate 180°</string>
     <string name="desktop_record_start">● Record screen</string>
     <string name="desktop_record_stop">■ Stop recording</string>

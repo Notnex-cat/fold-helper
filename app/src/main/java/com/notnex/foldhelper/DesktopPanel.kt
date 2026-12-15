@@ -34,9 +34,6 @@ interface DesktopPanelHost {
     /** Следующий режим по кругу, применяется сразу; возвращает новый. */
     fun onCycleLaptop(): String
 
-    /** Режим ноутбука возможен только в альбомной ориентации. */
-    fun laptopAvailable(): Boolean
-
     fun onCloseWindow()
 
     fun onToggleMaximize()
@@ -45,9 +42,6 @@ interface DesktopPanelHost {
 
     /** Повернуть подложку и рабочий стол на 180°. */
     fun onFlip()
-
-    /** Альбомная и портретная: сессия перезапускается. */
-    fun onToggleOrientation()
 
     /** «touch» или «pad». */
     fun inputMode(): String
@@ -71,7 +65,6 @@ class DesktopPanel(context: Context, private val host: DesktopPanelHost) : Scrol
     private val brightnessLabel = label(context.getString(R.string.desktop_brightness))
     private lateinit var laptopButton: Button
     private lateinit var recordButton: Button
-    private lateinit var orientationButton: Button
     private lateinit var touchSegment: Button
     private lateinit var padSegment: Button
     private var recordJob: Job? = null
@@ -164,9 +157,7 @@ class DesktopPanel(context: Context, private val host: DesktopPanelHost) : Scrol
             wide(top = 2),
         )
 
-        orientationButton = button(orientationText(), 0xFF2F2F2F.toInt()) { host.onToggleOrientation() }
-        addView(orientationButton, wide(top = 16))
-        addView(button(context.getString(R.string.desktop_flip), 0xFF2F2F2F.toInt()) { host.onFlip() }, wide(top = 8))
+        addView(button(context.getString(R.string.desktop_flip), 0xFF2F2F2F.toInt()) { host.onFlip() }, wide(top = 16))
         laptopButton = button(laptopText(), 0xFF2F2F2F.toInt()) {
             host.onCycleLaptop()
             laptopButton.text = laptopText()
@@ -193,10 +184,6 @@ class DesktopPanel(context: Context, private val host: DesktopPanelHost) : Scrol
         brightnessLabel.text = context.getString(if (auto) R.string.desktop_brightness_auto else R.string.desktop_brightness)
         brightnessSeek.progress = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128).coerceIn(1, 255) - 1
         laptopButton.text = laptopText()
-        // В портрете режима ноутбука нет
-        laptopButton.isEnabled = host.laptopAvailable()
-        laptopButton.alpha = if (laptopButton.isEnabled) 1f else 0.4f
-        orientationButton.text = orientationText()
         refreshInput()
         refreshRecord(DesktopRecorder.recording.value)
         visibility = VISIBLE
@@ -219,11 +206,6 @@ class DesktopPanel(context: Context, private val host: DesktopPanelHost) : Scrol
         recordButton.text = context.getString(if (recording) R.string.desktop_record_stop else R.string.desktop_record_start)
         paint(recordButton, if (recording) 0xFF8B2E2E.toInt() else 0xFF2F2F2F.toInt())
     }
-
-    private fun orientationText(): String =
-        context.getString(
-            if (prefs(context).getBoolean(Key.DESKTOP_PORTRAIT, false)) R.string.desktop_orientation_portrait else R.string.desktop_orientation_landscape,
-        )
 
     private fun paint(button: Button, color: Int) {
         (button.background as? GradientDrawable)?.setColor(color)

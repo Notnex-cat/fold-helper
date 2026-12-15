@@ -69,6 +69,7 @@ object Desktop {
     private const val LAPTOP_HOLD_MS = 300L
     private const val REVEAL_TIMEOUT_MS = 2000L
     private const val REVEAL_SETTLE_MS = 300L
+    private const val INNER_MAX_RATIO = 1.4f
     internal const val DEFAULT_ZOOM = 130
     internal const val MIN_ZOOM = 100
     internal const val MAX_ZOOM = 150 // выше лаунчер DeX обрезает подписи значков и прячет панель задач под «⋯»
@@ -129,6 +130,13 @@ object Desktop {
     private var returning = false
     private val phoneHandler = Handler(Looper.getMainLooper())
 
+    /** Телефон закрыт во время сессии: окно рабочего стола спрятано, на экране чёрная заглушка. */
+    private var closed = false
+
+    /** Телефон открыт после закрытия: окно рабочего стола ждёт прежнего размера дисплея 0. */
+    private var reopening = false
+    private var closedView: View? = null
+
     /** Касание, начатое при открытой панели, целиком гасится: оно закрыло панель и в рабочий стол не идёт. */
     private var swallowTouch = false
     private var area: View? = null
@@ -145,7 +153,30 @@ object Desktop {
     private var fullModeId = 0
     private var halfModeId = 0
 
+    /** Размер дисплея 0. */
+    internal fun displaySize(context: Context): Point {
+        val size = Point()
+        @Suppress("DEPRECATION")
+        context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.getRealSize(size)
+        return size
+    }
+
+    /** Внутренний экран почти квадратный (2184×1968), внешний вытянутый (~2520×1080). */
+    internal fun isInnerScreen(size: Point): Boolean {
+        val shorter = minOf(size.x, size.y)
+        return shorter > 0 && maxOf(size.x, size.y).toFloat() / shorter < INNER_MAX_RATIO
+    }
+
+    /** Рабочий стол только на внутреннем экране: на внешнем тост и закрытие подложки; true — сессию начинать нельзя. */
+    internal fun rejectOuterScreen(activity: DesktopActivity): Boolean {
+        if (isInnerScreen(displaySize(activity))) return false
+        Toast.makeText(activity.applicationContext, R.string.desktop_open_phone, Toast.LENGTH_LONG).show()
+        activity.finish()
+        return true
+    }
+
     fun start(activity: DesktopActivity) {
+        if (!active && rejectOuterScreen(activity)) return
         this.activity = activity
         if (active) return
         active = true
@@ -189,7 +220,7 @@ object Desktop {
     }
 
     /** Идемпотентно: закрывает окно, останавливает службу и закрывает activity. Службу спецвозможностей не выключает. */
-    fun stop(finishActivity: Boolean = true) {
+    fun stop() {
         if (!active) return
         active = false
         running.value = false
@@ -221,6 +252,9 @@ object Desktop {
         phoneHandler.removeCallbacksAndMessages(null)
         phoneShown = false
         returning = false
+        closed = false
+        reopening = false
+        removeClosedWindow()
         rootParams = null
         lastAngle = null
         swallowTouch = false
@@ -262,20 +296,13 @@ object Desktop {
                 }
             }
         }
-        if (finishActivity) activity?.finish()
+        activity?.finish()
         activity = null
         recordWatch?.cancel()
         recordWatch = null
         padGestures = null
         transition?.cancel()
         transition = null
-    }
-
-    /** Новая сессия с другой ориентацией: подложка остаётся, дисплей-наложение пересоздаётся (окна приложений уедут на телефон). */
-    fun restart() {
-        val anchor = activity ?: return
-        stop(finishActivity = false)
-        anchor.restartSession()
     }
 
     /** Кнопка «Назад» в рабочий стол. */
@@ -478,8 +505,6 @@ object Desktop {
 
         override fun laptopMode(): String = laptopPref()
 
-        override fun laptopAvailable(): Boolean = screenWidth > screenHeight
-
         override fun onCloseWindow() {
             service?.let { DesktopActions.closeActive(it, ::stop) }
         }
@@ -496,11 +521,6 @@ object Desktop {
         override fun onFlip() {
             appContext?.let { prefs(it).edit().putBoolean(Key.DESKTOP_FLIPPED, !prefs(it).getBoolean(Key.DESKTOP_FLIPPED, false)).apply() }
             activity?.applyOrientation()
-        }
-
-        override fun onToggleOrientation() {
-            appContext?.let { prefs(it).edit().putBoolean(Key.DESKTOP_PORTRAIT, !prefs(it).getBoolean(Key.DESKTOP_PORTRAIT, false)).apply() }
-            restart()
         }
 
         override fun inputMode(): String = if (inputPad()) "pad" else "touch"
@@ -650,6 +670,124 @@ object Desktop {
         }
     }
 
+    /** Телефон закрыли: окно рабочего стола прячется (как в showPhone), на экране чёрная заглушка с подсказкой. */
+    private fun enterClosed() {
+        val accessibility = DesktopAccessibilityService.instance.value ?: return
+        closed = true
+        reopening = false
+        Log.i(TAG, "desktop: closed")
+        phoneHandler.removeCallbacksAndMessages(null)
+        handler.removeCallbacksAndMessages(null)
+        pendingLaptop = null
+        transition?.cancel()
+        // Отмена перехода могла оставить ряд клавиатуры не в том состоянии
+        laptopRow?.visibility = if (laptopUi) View.VISIBLE else View.GONE
+        updateCursor()
+        panel?.visibility = View.GONE
+        val frame = root
+        val params = rootParams
+        if (frame != null && params != null) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            try {
+                windowManager?.updateViewLayout(frame, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: hide window failed", e)
+            }
+            frame.visibility = View.GONE
+        }
+        addClosedWindow(accessibility)
+        activity?.setClosed(true)
+    }
+
+    private fun addClosedWindow(accessibility: DesktopAccessibilityService) {
+        if (closedView != null) return
+        val label = TextView(accessibility).apply {
+            setText(R.string.desktop_open_phone)
+            setTextColor(Color.WHITE)
+            textSize = 28f
+            gravity = Gravity.CENTER
+        }
+        val view = FrameLayout(accessibility).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        // Касаемое окно на весь экран поверх выреза и панелей: поглощает касания, пока телефон закрыт
+        val params = WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.OPAQUE,
+        ).apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        }
+        try {
+            accessibility.getSystemService(WindowManager::class.java).addView(view, params)
+            closedView = view
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: closed window failed", e)
+        }
+    }
+
+    private fun removeClosedWindow() {
+        val view = closedView ?: return
+        closedView = null
+        try {
+            DesktopAccessibilityService.instance.value?.getSystemService(WindowManager::class.java)?.removeView(view)
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: remove closed window failed", e)
+        }
+    }
+
+    /** Телефон открыли: заглушка уходит, окно рабочего стола ждёт прежнего размера дисплея 0 (не дольше REVEAL_TIMEOUT_MS). */
+    private fun exitClosed() {
+        closed = false
+        reopening = true
+        Log.i(TAG, "desktop: opened")
+        removeClosedWindow()
+        activity?.setClosed(false)
+        phoneHandler.removeCallbacksAndMessages(null)
+        if (isScreenSize()) phoneHandler.postDelayed({ tryReopen(timedOut = false) }, REVEAL_SETTLE_MS)
+        phoneHandler.postDelayed({ tryReopen(timedOut = true) }, REVEAL_TIMEOUT_MS)
+    }
+
+    /** Размер дисплея 0 снова совпал — окно показывается; не совпал и время вышло — сессия останавливается. */
+    private fun tryReopen(timedOut: Boolean) {
+        if (!reopening) return
+        if (!isScreenSize()) {
+            if (timedOut) {
+                reopening = false
+                toast(R.string.desktop_stopped_screen)
+                stop()
+            }
+            return
+        }
+        reopening = false
+        phoneHandler.removeCallbacksAndMessages(null)
+        val frame = root ?: return
+        val params = rootParams ?: return
+        frame.visibility = View.VISIBLE
+        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        try {
+            windowManager?.updateViewLayout(frame, params)
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: show window failed", e)
+        }
+        // Запрос режима мог пропасть вместе с отменённым переходом: повторяем текущий, затем по углу шарнира
+        modeParams?.let { params ->
+            params.preferredDisplayModeId = if (laptop) halfModeId else fullModeId
+            try {
+                modeView?.let { modeManager?.updateViewLayout(it, params) }
+            } catch (e: Exception) {
+                Log.w(TAG, "desktop: mode request failed", e)
+            }
+        }
+        applyLaptopMode()
+    }
+
     private fun watchScreen(context: Context) {
         val manager = context.getSystemService(DisplayManager::class.java)
         val listener = object : DisplayManager.DisplayListener {
@@ -668,10 +806,20 @@ object Desktop {
                     if (returning && isScreenSize()) revealDesktop()
                     return
                 }
-                val display = manager.getDisplay(Display.DEFAULT_DISPLAY) ?: return
-                val size = Point()
-                @Suppress("DEPRECATION")
-                display.getRealSize(size)
+                val size = displaySize(context)
+                // Закрыли телефон: внешний экран — сессия ждёт, а не останавливается
+                if (!isInnerScreen(size)) {
+                    if (!closed) enterClosed()
+                    return
+                }
+                if (closed) {
+                    exitClosed()
+                    return
+                }
+                if (reopening) {
+                    tryReopen(timedOut = false)
+                    return
+                }
                 if (size.x != screenWidth || size.y != screenHeight) {
                     toast(R.string.desktop_stopped_screen)
                     stop()
@@ -754,6 +902,8 @@ object Desktop {
     /** Гистерезис по углу шарнира и удержание 400 мс: дребезг у границы режим не дёргает. */
     private fun onHingeAngle(angle: Float) {
         lastAngle = angle
+        // Телефон закрыт: режим ноутбука не меняется, по открытии он применится по последнему углу
+        if (closed) return
         // В режимах «Вкл» и «Выкл» датчик шарнира не нужен
         if (laptopPref() != "auto") return
         val target = when {

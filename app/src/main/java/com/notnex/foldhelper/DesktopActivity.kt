@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -26,11 +25,10 @@ class DesktopActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var begun = false
 
-    /** До этого времени новая сессия не стартует (идёт перезапуск). */
-    private var holdUntil = 0L
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // На внешнем экране сессии нет: ориентацию подложки не трогаем, чтобы он не крутился
+        if (Desktop.rejectOuterScreen(this)) return
         applyOrientation()
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -58,26 +56,16 @@ class DesktopActivity : Activity() {
         handler.postDelayed({ begin() }, LANDSCAPE_WAIT_MS)
     }
 
-    private fun portrait() = prefs(this).getBoolean(Key.DESKTOP_PORTRAIT, false)
-
-    /** Ориентация подложки задаёт ориентацию дисплея 0: альбомная или портретная, при необходимости перевёрнутая на 180°. */
+    /** Ориентация подложки задаёт ориентацию дисплея 0: альбомная, при необходимости перевёрнутая на 180°. */
     fun applyOrientation() {
         val flipped = prefs(this).getBoolean(Key.DESKTOP_FLIPPED, false)
-        requestedOrientation = when {
-            portrait() -> if (flipped) ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            else -> if (flipped) ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
+        requestedOrientation =
+            if (flipped) ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     }
 
-    /** После Desktop.restart: другая ориентация, затем новая сессия, когда дисплей повернулся. */
-    fun restartSession() {
-        begun = false
-        holdUntil = SystemClock.uptimeMillis() + RESTART_SETTLE_MS
-        applyOrientation()
-        handler.removeCallbacksAndMessages(null)
-        // Пауза: прежняя служба должна успеть вернуть настройку дисплея-наложения до создания новой
-        handler.postDelayed({ beginIfOriented() }, RESTART_SETTLE_MS)
-        handler.postDelayed({ begin() }, RESTART_SETTLE_MS + LANDSCAPE_WAIT_MS)
+    /** Телефон закрыт: внешний экран не должен крутиться в альбом; при открытии ориентация возвращается. */
+    fun setClosed(closed: Boolean) {
+        if (closed) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else applyOrientation()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -86,9 +74,8 @@ class DesktopActivity : Activity() {
     }
 
     private fun beginIfOriented() {
-        if (SystemClock.uptimeMillis() < holdUntil) return
         val bounds = windowManager.currentWindowMetrics.bounds
-        if ((bounds.width() > bounds.height()) != portrait()) begin()
+        if (bounds.width() > bounds.height()) begin()
     }
 
     private fun begin() {
@@ -123,6 +110,5 @@ class DesktopActivity : Activity() {
 
     private companion object {
         const val LANDSCAPE_WAIT_MS = 1500L
-        const val RESTART_SETTLE_MS = 600L
     }
 }
