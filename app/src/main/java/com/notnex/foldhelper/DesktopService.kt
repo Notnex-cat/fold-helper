@@ -1,0 +1,204 @@
+package com.notnex.foldhelper
+
+import android.hardware.display.VirtualDisplay
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
+import android.view.InputEvent
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+import java.lang.reflect.Method
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
+
+/**
+ * Работает в процессе Shizuku с правами shell. Создаёт дисплей-наложение (overlay_display_devices), показывает его
+ * зеркалом в Surface окна приложения и впрыскивает на него касания и клавиши. Всё скрытое API — через рефлексию.
+ */
+class DesktopService : IDesktopService.Stub() {
+
+    private val lock = Any()
+    @Volatile private var virtualDisplay: VirtualDisplay? = null
+    @Volatile private var overlayId = -1
+
+    /** Прежнее значение overlay_display_devices; null — настройки не было. */
+    private var previousDevices: String? = null
+    private var devicesChanged = false
+    private var client: IBinder? = null
+    private var deathRecipient: IBinder.DeathRecipient? = null
+
+    @Volatile private var started = false
+    private var lastErrorLog = 0L
+
+    // Методы ищутся один раз: инъекция идёт на каждое касание
+    private val setDisplayId: Method by lazy { InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType) }
+    private val inputManager: Any by lazy {
+        Class.forName("android.hardware.input.InputManagerGlobal").getMethod("getInstance").invoke(null)!!
+    }
+    private val injectInputEvent: Method by lazy {
+        inputManager.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+    }
+
+    init {
+        HiddenApiBypass.addHiddenApiExemptions("L")
+        // Служба с daemon(true) сама не завершится: если приложение так и не вызвало start, уходим
+        thread(isDaemon = true) {
+            Thread.sleep(START_WAIT_MS)
+            if (!started) {
+                Log.w(TAG, "desktop: start not called, exit")
+                exitProcess(0)
+            }
+        }
+    }
+
+    override fun destroy() {
+        cleanup()
+        exitProcess(0)
+    }
+
+    override fun start(width: Int, height: Int, dpi: Int, surface: Surface, client: IBinder): Int {
+        synchronized(lock) {
+            started = true
+            cleanup()
+            previousDevices = readDevices()
+            if (run("settings", "put", "global", DEVICES, "${width}x$height/$dpi,disable_window_interaction") != 0) {
+                cleanup()
+                return -3
+            }
+            devicesChanged = true
+            val id = waitOverlayDisplay()
+            if (id < 0) {
+                cleanup()
+                return -1
+            }
+            overlayId = id
+            try {
+                virtualDisplay = Class.forName("android.hardware.display.DisplayManager")
+                    .getMethod(
+                        "createVirtualDisplay",
+                        String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                        Int::class.javaPrimitiveType, Surface::class.java,
+                    )
+                    .invoke(null, "FoldHelperDesktop", width, height, id, surface) as VirtualDisplay
+            } catch (e: Exception) {
+                Log.e(TAG, "desktop: mirror failed", e)
+                cleanup()
+                return -2
+            }
+            val recipient = IBinder.DeathRecipient {
+                Log.i(TAG, "desktop: client died")
+                cleanup()
+                exitProcess(0)
+            }
+            try {
+                client.linkToDeath(recipient, 0)
+            } catch (e: Exception) {
+                // Приложение уже погибло
+                Log.w(TAG, "desktop: client gone", e)
+                cleanup()
+                return -4
+            }
+            this.client = client
+            deathRecipient = recipient
+            Log.i(TAG, "desktop: started overlay=$id ${width}x$height/$dpi")
+            return id
+        }
+    }
+
+    // Без замка: start может ждать дисплей до 5 с, а setSurface зовётся с главного потока приложения
+    override fun setSurface(surface: Surface?) {
+        virtualDisplay?.setSurface(surface)
+    }
+
+    override fun injectMotion(event: MotionEvent) = inject(event)
+
+    override fun injectKey(event: KeyEvent) = inject(event)
+
+    override fun stop() = cleanup()
+
+    private fun inject(event: InputEvent) {
+        val id = overlayId
+        if (id < 0) return
+        try {
+            setDisplayId.invoke(event, id)
+            injectInputEvent.invoke(inputManager, event, 0)
+        } catch (e: Exception) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastErrorLog > 1000) {
+                lastErrorLog = now
+                Log.e(TAG, "desktop: inject failed", e)
+            }
+        }
+    }
+
+    /** Идемпотентно: вызывается из start, stop, destroy и при гибели приложения. */
+    private fun cleanup() = synchronized(lock) {
+        overlayId = -1
+        try {
+            virtualDisplay?.release()
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: release failed", e)
+        }
+        virtualDisplay = null
+        if (devicesChanged) {
+            val previous = previousDevices
+            val code = if (previous != null) run("settings", "put", "global", DEVICES, previous) else run("settings", "delete", "global", DEVICES)
+            Log.i(TAG, "desktop: overlay settings restored, code=$code")
+            devicesChanged = false
+        }
+        val recipient = deathRecipient
+        if (recipient != null) {
+            try {
+                client?.unlinkToDeath(recipient, 0)
+            } catch (e: Exception) {
+                // Токен мог уже погибнуть
+            }
+        }
+        client = null
+        deathRecipient = null
+    }
+
+    private fun readDevices(): String? {
+        val process = ProcessBuilder("settings", "get", "global", DEVICES).redirectErrorStream(true).start()
+        val value = process.inputStream.bufferedReader().readText().trim()
+        process.waitFor()
+        // Остаток убитой сессии (наш или Gadesk) прежним значением не считается, иначе дисплей не исчезнет
+        return value.takeUnless { it.isEmpty() || it == "null" || it.contains("disable_window_interaction") }
+    }
+
+    private fun run(vararg command: String): Int =
+        ProcessBuilder(*command).redirectErrorStream(true).start().let { process ->
+            process.inputStream.readBytes()
+            process.waitFor()
+        }
+
+    /** Ждёт до 5 с дисплей-наложение: id каждый раз новый, узнаётся по uniqueId "overlay:...". */
+    private fun waitOverlayDisplay(): Int {
+        val deadline = SystemClock.uptimeMillis() + OVERLAY_WAIT_MS
+        while (true) {
+            findOverlayDisplay()?.let { return it }
+            if (SystemClock.uptimeMillis() >= deadline) return -1
+            Thread.sleep(100)
+        }
+    }
+
+    private fun findOverlayDisplay(): Int? {
+        val global = Class.forName("android.hardware.display.DisplayManagerGlobal").getMethod("getInstance").invoke(null)!!
+        val ids = global.javaClass.getMethod("getDisplayIds").invoke(global) as IntArray
+        val getInfo = global.javaClass.getMethod("getDisplayInfo", Int::class.javaPrimitiveType)
+        for (id in ids) {
+            val info = getInfo.invoke(global, id) ?: continue
+            val uniqueId = info.javaClass.getField("uniqueId").get(info) as? String
+            if (uniqueId != null && uniqueId.startsWith("overlay:")) return id
+        }
+        return null
+    }
+
+    private companion object {
+        const val DEVICES = "overlay_display_devices"
+        const val START_WAIT_MS = 30_000L
+        const val OVERLAY_WAIT_MS = 5000L
+    }
+}

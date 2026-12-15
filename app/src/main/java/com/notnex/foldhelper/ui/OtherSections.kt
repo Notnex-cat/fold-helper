@@ -1,5 +1,6 @@
 package com.notnex.foldhelper.ui
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.notnex.foldhelper.BatteryHealth
 import com.notnex.foldhelper.BatteryWidget
 import com.notnex.foldhelper.CpuLimit
+import com.notnex.foldhelper.DesktopActivity
 import com.notnex.foldhelper.R
 import com.notnex.foldhelper.Restore
 import com.notnex.foldhelper.StatusIcons
@@ -153,6 +155,20 @@ internal fun FilesSection(state: UiState, actions: Actions) {
         RowDivider()
         InfoRow(stringResource(R.string.android_data_title), stringResource(R.string.android_data_summary)) {
             PillButton(stringResource(R.string.open), filled = true, onClick = actions::openAndroidData)
+        }
+    }
+}
+
+@Composable
+internal fun DesktopSection(state: UiState, actions: Actions) {
+    val context = LocalContext.current
+    OneCard {
+        ShizukuRow(state, actions)
+        RowDivider()
+        InfoRow(stringResource(R.string.section_desktop), stringResource(R.string.desktop_note)) {
+            PillButton(stringResource(R.string.desktop_start), filled = true) {
+                context.startActivity(Intent(context, DesktopActivity::class.java))
+            }
         }
     }
 }

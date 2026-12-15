@@ -180,7 +180,7 @@ object Shell {
      * Binder от Shizuku приходит в новый процесс не сразу, но только пока процесс свежий (фоновая задача, виджет).
      * Давно запущенному приложению ждать нечего: без Shizuku действие пользователя не должно висеть 8 с.
      */
-    private suspend fun awaitBinder(): Boolean {
+    internal suspend fun awaitBinder(): Boolean {
         if (Shizuku.pingBinder()) return true
         val age = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
         val wait = maxOf(BINDER_MIN_MS, BINDER_MAX_MS - age)

@@ -11,6 +11,7 @@
     <string name="section_network">Интернет приложениям</string>
     <string name="section_apps">Отключение приложений</string>
     <string name="section_battery">Аккумулятор</string>
+    <string name="section_desktop">Рабочий стол</string>
 
     <!-- Подписи разделов на главном экране -->
     <string name="summary_left_off">Жест слева выключен</string>
@@ -357,4 +358,14 @@
     <string name="update_page_failed">Не удалось открыть страницу релиза</string>
     <string name="cpu_limit">Процессор до 70 % в энергосбережении</string>
     <string name="cpu_limit_note">В отличие от системного переключателя, частота экрана не падает до 60 Гц. Действует, когда включено энергосбережение</string>
+
+    <!-- Рабочий стол на имитации дисплея -->
+    <string name="summary_desktop">Экспериментально</string>
+    <string name="desktop_note">Экспериментально: рабочий стол Samsung на внутреннем экране. Нужны Shizuku и спецвозможности — включатся сами. Только на разложенном телефоне.</string>
+    <string name="desktop_start">Запустить</string>
+    <string name="desktop_accessibility_description">Показывает рабочий стол поверх экрана телефона и передаёт ему касания. Ничего не читает с экрана.</string>
+    <string name="desktop_need_accessibility">Включите службу спецвозможностей Fold Helper</string>
+    <string name="desktop_failed">Не удалось запустить рабочий стол (код %1$d)</string>
+    <string name="desktop_stopped_screen">Рабочий стол остановлен: изменился размер экрана</string>
+    <string name="desktop_handle">Закрыть рабочий стол</string>
 </resources>

@@ -15,6 +15,7 @@
     <string name="section_network">App internet access</string>
     <string name="section_apps">Disable apps</string>
     <string name="section_battery">Battery</string>
+    <string name="section_desktop">Desktop</string>
 
     <!-- Подписи разделов на главном экране -->
     <string name="summary_left_off">Left gesture is off</string>
@@ -365,4 +366,14 @@
     <string name="update_page_failed">Couldn\'t open the release page</string>
     <string name="cpu_limit">Limit CPU to 70% in power saving</string>
     <string name="cpu_limit_note">Unlike the system toggle, the screen keeps its full refresh rate. Works while power saving is on</string>
+
+    <!-- Рабочий стол на имитации дисплея -->
+    <string name="summary_desktop">Experimental</string>
+    <string name="desktop_note">Experimental: Samsung desktop on the inner screen. Needs Shizuku and accessibility, which turn on by themselves. Only with the phone unfolded.</string>
+    <string name="desktop_start">Start</string>
+    <string name="desktop_accessibility_description">Shows the desktop over the phone screen and passes touches to it. Reads nothing from the screen.</string>
+    <string name="desktop_need_accessibility">Turn on the Fold Helper accessibility service</string>
+    <string name="desktop_failed">Could not start the desktop (code %1$d)</string>
+    <string name="desktop_stopped_screen">Desktop stopped: the screen size changed</string>
+    <string name="desktop_handle">Close the desktop</string>
 </resources>

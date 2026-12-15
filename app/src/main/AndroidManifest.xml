@@ -46,6 +46,29 @@
             </intent-filter>
         </activity>
 
+        <!-- Якорь «Рабочего стола»: чёрный альбомный экран, рабочий стол рисует служба спецвозможностей -->
+        <activity
+            android:name=".DesktopActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.FoldHelper.Desktop" />
+
+        <!-- Окно поверх всех приложений для «Рабочего стола»; содержимое экрана не читается -->
+        <service
+            android:name=".DesktopAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/desktop_accessibility" />
+        </service>
+
         <service
             android:name=".GuardJobService"
             android:exported="false"
