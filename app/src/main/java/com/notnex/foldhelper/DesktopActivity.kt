@@ -1,6 +1,7 @@
 package com.notnex.foldhelper
 
 import android.app.Activity
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -66,6 +67,17 @@ class DesktopActivity : Activity() {
         begun = true
         handler.removeCallbacksAndMessages(null)
         Desktop.start(this)
+    }
+
+    // singleTask: повторный выход вперёд приходит сюда; если телефон показан поверх рабочего стола, окно возвращается
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Desktop.showDesktop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Desktop.showDesktop()
     }
 
     // targetSdk 22: onBackPressed надёжнее колбэка OnBackInvokedCallback

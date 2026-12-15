@@ -54,6 +54,7 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
+            android:taskAffinity="com.notnex.foldhelper.desktop"
             android:theme="@style/Theme.FoldHelper.Desktop" />
 
         <!-- Окно поверх всех приложений для «Рабочего стола»; содержимое экрана не читается -->

@@ -46,6 +46,8 @@ object Key {
     const val REFRESH_MAX_FORCED = "refresh_max_forced"
     /** Масштаб «Рабочего стола» в процентах (100–200): дисплей-наложение меньше экрана во столько раз. Пользовательская настройка, переносится. */
     const val DESKTOP_ZOOM = "desktop_zoom"
+    /** Режим ноутбука «Рабочего стола»: auto (по шарниру), on или off. */
+    const val DESKTOP_LAPTOP = "desktop_laptop"
     /** Прежнее значение show_ime_with_hard_keyboard, пока режим ноутбука его выключил (иначе Gboard всплывает на дисплее). Не переносится. */
     const val DESKTOP_SAVED_SHOW_IME = "desktop_saved_show_ime"
     const val LINKS = "links"

@@ -1,6 +1,7 @@
 package com.notnex.foldhelper
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -66,10 +67,12 @@ object Desktop {
     private const val LAPTOP_ON_ANGLE = 150f
     private const val LAPTOP_OFF_ANGLE = 165f
     private const val LAPTOP_HOLD_MS = 400L
-    private const val DEFAULT_ZOOM = 130
-    private const val MIN_ZOOM = 100
-    private const val MAX_ZOOM = 150 // выше лаунчер DeX обрезает подписи значков и прячет панель задач под «⋯»
-    private const val ZOOM_STEP = 10
+    private const val REVEAL_TIMEOUT_MS = 2000L
+    private const val REVEAL_SETTLE_MS = 300L
+    internal const val DEFAULT_ZOOM = 130
+    internal const val MIN_ZOOM = 100
+    internal const val MAX_ZOOM = 150 // выше лаунчер DeX обрезает подписи значков и прячет панель задач под «⋯»
+    internal const val ZOOM_STEP = 10
     private const val ACCESSIBILITY_RETOGGLE_MS = 300L
     private const val IME_POLICY_LOCAL = 0
 
@@ -109,7 +112,19 @@ object Desktop {
     private var laptop = false
     private var pendingLaptop: Boolean? = null
     private var surfaceView: SurfaceView? = null
-    private var panel: View? = null
+    private var panel: DesktopPanel? = null
+    private var rootParams: WindowManager.LayoutParams? = null
+
+    /** Кнопка возврата, пока рабочий стол спрятан ради экрана телефона. */
+    private var phoneButton: View? = null
+    private var lastAngle: Float? = null
+
+    /** Окно рабочего стола спрятано, на экране телефон: смена размера дисплея 0 сессию не останавливает. */
+    private var phoneShown = false
+
+    /** Идёт возврат рабочего стола: окно покажется, когда дисплей 0 снова альбомный (или по таймауту). */
+    private var returning = false
+    private val phoneHandler = Handler(Looper.getMainLooper())
 
     /** Касание, начатое при открытой панели, целиком гасится: оно закрыло панель и в рабочий стол не идёт. */
     private var swallowTouch = false
@@ -199,6 +214,12 @@ object Desktop {
         pendingLaptop = null
         surfaceView = null
         panel = null
+        removePhoneButton()
+        phoneHandler.removeCallbacksAndMessages(null)
+        phoneShown = false
+        returning = false
+        rootParams = null
+        lastAngle = null
         swallowTouch = false
         area = null
         laptopRow = null
@@ -343,10 +364,10 @@ object Desktop {
             }
             contentDescription = context.getString(R.string.desktop_handle)
         }
-        val panel = buildPanel(accessibility, density)
+        val panel = DesktopPanel(accessibility, panelHost)
         this.panel = panel
         handle.setOnClickListener {
-            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (panel.visibility == View.VISIBLE) panel.visibility = View.GONE else panel.open()
         }
         val cursor = DesktopCursor(accessibility)
         cursor.setDisplaySize(overlayWidth, overlayHeight)
@@ -360,8 +381,13 @@ object Desktop {
             addView(handle, FrameLayout.LayoutParams((20 * density).toInt(), (72 * density).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
             addView(
                 panel,
+                // Высота по содержимому, но не больше видимой области: дальше панель прокручивается
                 FrameLayout.LayoutParams((280 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL)
-                    .apply { marginEnd = (28 * density).toInt() },
+                    .apply {
+                        marginEnd = (28 * density).toInt()
+                        topMargin = (8 * density).toInt()
+                        bottomMargin = (8 * density).toInt()
+                    },
             )
         }
         this.area = area
@@ -393,59 +419,159 @@ object Desktop {
             fitInsetsTypes = 0
         }
         windowManager = manager
+        rootParams = params
         root = frame
         manager.addView(frame, params)
         watchScreen(context)
     }
 
-    /** Панель у правого края: масштаб рабочего стола и «Стоп». Скрыта, пока не нажата ручка. */
-    private fun buildPanel(context: Context, density: Float): View {
-        fun dp(value: Int) = (value * density).toInt()
-        val saved = prefs(context).getInt(Key.DESKTOP_ZOOM, DEFAULT_ZOOM).coerceIn(MIN_ZOOM, MAX_ZOOM)
-        val label = TextView(context).apply {
-            text = context.getString(R.string.desktop_panel_scale, saved)
-            setTextColor(Color.WHITE)
-            textSize = 16f
-        }
-        val seek = SeekBar(context).apply {
-            max = (MAX_ZOOM - MIN_ZOOM) / ZOOM_STEP
-            progress = (saved - MIN_ZOOM) / ZOOM_STEP
-            fun zoom() = MIN_ZOOM + progress * ZOOM_STEP
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                    label.text = context.getString(R.string.desktop_panel_scale, zoom())
-                }
+    /** Что просит панель: остановка, экран телефона, закрытие приложений, режим ноутбука. */
+    private val panelHost = object : DesktopPanelHost {
+        override fun onStop() = stop()
 
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+        override fun onShowPhone(openFoldHelper: Boolean) = showPhone(openFoldHelper)
 
-                // Только сохраняется: размер дисплея-наложения задаётся при его создании
-                override fun onStopTrackingTouch(bar: SeekBar) {
-                    prefs(context).edit().putInt(Key.DESKTOP_ZOOM, zoom()).apply()
+        override fun onCloseApps() {
+            val bound = service ?: return
+            appScope.launch(Dispatchers.IO) {
+                try {
+                    bound.closeAllApps()
+                } catch (e: DeadObjectException) {
+                    withContext(Dispatchers.Main) { stop() }
+                } catch (e: Exception) {
+                    Log.w(TAG, "desktop: close apps call failed", e)
                 }
-            })
-        }
-        val stop = Button(context).apply {
-            setText(R.string.desktop_stop)
-            setOnClickListener { stop() }
-        }
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), dp(16))
-            background = GradientDrawable().apply {
-                setColor(0xE6202020.toInt())
-                cornerRadius = 16 * density
             }
-            // Касания по панели не доходят до рабочего стола
-            isClickable = true
-            visibility = View.GONE
-            addView(label)
-            addView(seek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-            addView(TextView(context).apply {
-                setText(R.string.desktop_panel_scale_note)
-                setTextColor(0xFFAAAAAA.toInt())
-                textSize = 13f
-            })
-            addView(stop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+
+        override fun laptopMode(): String = laptopPref()
+
+        override fun onCycleLaptop(): String {
+            val next = when (laptopPref()) {
+                "auto" -> "on"
+                "on" -> "off"
+                else -> "auto"
+            }
+            appContext?.let { prefs(it).edit().putString(Key.DESKTOP_LAPTOP, next).apply() }
+            applyLaptopMode()
+            return next
+        }
+    }
+
+    private fun laptopPref(): String = appContext?.let { prefs(it).getString(Key.DESKTOP_LAPTOP, "auto") } ?: "auto"
+
+    /** Прячет окно рабочего стола (сессия продолжается) и показывает кнопку возврата; касания идут телефону. */
+    private fun showPhone(openFoldHelper: Boolean) {
+        val frame = root ?: return
+        val params = rootParams ?: return
+        val accessibility = DesktopAccessibilityService.instance.value ?: return
+        panel?.visibility = View.GONE
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        try {
+            windowManager?.updateViewLayout(frame, params)
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: hide window failed", e)
+        }
+        frame.visibility = View.GONE
+        phoneShown = true
+        addPhoneButton(accessibility)
+        // Чёрная DesktopActivity под окном закрывает телефон: открываем поверх неё Fold Helper или домашний экран
+        val intent = if (openFoldHelper) {
+            Intent(accessibility, MainActivity::class.java)
+        } else {
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        }
+        launchOnPhone(accessibility, intent)
+    }
+
+    private fun launchOnPhone(accessibility: DesktopAccessibilityService, intent: Intent) {
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY)
+        try {
+            accessibility.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options.toBundle())
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: launch on phone failed", e)
+        }
+    }
+
+    private fun addPhoneButton(accessibility: DesktopAccessibilityService) {
+        if (phoneButton != null) return
+        val density = accessibility.resources.displayMetrics.density
+        val button = TextView(accessibility).apply {
+            text = "⌂"
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(0xCC5B3F9E.toInt())
+                cornerRadius = 10 * density
+            }
+            contentDescription = accessibility.getString(R.string.desktop_back_to_desktop)
+            setOnClickListener { showDesktop() }
+        }
+        val params = WindowManager.LayoutParams(
+            (40 * density).toInt(), (72 * density).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        try {
+            accessibility.getSystemService(WindowManager::class.java).addView(button, params)
+            phoneButton = button
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: phone button failed", e)
+        }
+    }
+
+    private fun removePhoneButton() {
+        val button = phoneButton ?: return
+        phoneButton = null
+        try {
+            DesktopAccessibilityService.instance.value?.getSystemService(WindowManager::class.java)?.removeView(button)
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: remove phone button failed", e)
+        }
+    }
+
+    /**
+     * Вернуть рабочий стол после «Показать экран телефона»: сначала подложка (DesktopActivity) снова выходит вперёд
+     * и разворачивает дисплей в альбомную ориентацию, и только потом показывается окно, рассчитанное на этот размер.
+     * Вызывается кнопкой ⌂ и самой DesktopActivity, если её открыли иначе (плитка, «Запустить»).
+     */
+    internal fun showDesktop() {
+        if (!active || !phoneShown || returning) return
+        val accessibility = DesktopAccessibilityService.instance.value ?: return
+        returning = true
+        launchOnPhone(accessibility, Intent(accessibility, DesktopActivity::class.java))
+        if (isScreenSize()) {
+            // Дисплей уже альбомный: события смены размера не будет
+            phoneHandler.postDelayed(::revealDesktop, REVEAL_SETTLE_MS)
+        } else {
+            phoneHandler.postDelayed(::revealDesktop, REVEAL_TIMEOUT_MS)
+        }
+    }
+
+    private fun isScreenSize(): Boolean {
+        val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY) ?: return false
+        val size = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(size)
+        return size.x == screenWidth && size.y == screenHeight
+    }
+
+    private fun revealDesktop() {
+        if (!returning) return
+        returning = false
+        phoneShown = false
+        phoneHandler.removeCallbacksAndMessages(null)
+        removePhoneButton()
+        val frame = root ?: return
+        val params = rootParams ?: return
+        frame.visibility = View.VISIBLE
+        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        try {
+            windowManager?.updateViewLayout(frame, params)
+        } catch (e: Exception) {
+            Log.w(TAG, "desktop: show window failed", e)
         }
     }
 
@@ -462,6 +588,11 @@ object Desktop {
                 }
                 // Остановка только по дисплею 0: смена размера дисплея-наложения её не вызывает
                 if (displayId != Display.DEFAULT_DISPLAY) return
+                if (phoneShown) {
+                    // Телефон на экране (портрет) сессию не останавливает; вернувшийся альбомный размер показывает окно
+                    if (returning && isScreenSize()) revealDesktop()
+                    return
+                }
                 val display = manager.getDisplay(Display.DEFAULT_DISPLAY) ?: return
                 val size = Point()
                 @Suppress("DEPRECATION")
@@ -493,13 +624,16 @@ object Desktop {
         val display = manager.getDisplay(overlayId)
         val full = display?.supportedModes?.firstOrNull { it.physicalWidth == overlayWidth && it.physicalHeight == overlayHeight }
         val half = display?.supportedModes?.firstOrNull { it.physicalWidth == overlayWidth && it.physicalHeight == (overlayHeight / 2 and 1.inv()) }
-        if (hinge == null || full == null || half == null) {
-            Log.w(TAG, "desktop: laptop mode unavailable, hinge=${hinge != null} modes=${display?.supportedModes?.toList()}")
+        if (full == null || half == null) {
+            Log.w(TAG, "desktop: laptop mode unavailable, modes=${display?.supportedModes?.toList()}")
             return
         }
         fullModeId = full.modeId
         halfModeId = half.modeId
         addModeWindow(display)
+        // Принудительный режим ноутбука из настроек действует и без датчика
+        applyLaptopMode()
+        if (hinge == null) return
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) = onHingeAngle(event.values[0])
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
@@ -544,6 +678,9 @@ object Desktop {
 
     /** Гистерезис по углу шарнира и удержание 400 мс: дребезг у границы режим не дёргает. */
     private fun onHingeAngle(angle: Float) {
+        lastAngle = angle
+        // В режимах «Вкл» и «Выкл» датчик шарнира не нужен
+        if (laptopPref() != "auto") return
         val target = when {
             angle <= LAPTOP_ON_ANGLE -> true
             angle >= LAPTOP_OFF_ANGLE -> false
@@ -559,6 +696,22 @@ object Desktop {
                 pendingLaptop = null
                 applyLaptop(target, angle)
             }, LAPTOP_HOLD_MS)
+        }
+    }
+
+    /** Применяет режим ноутбука из настроек сразу: «Вкл» и «Выкл» принудительно, «Авто» — по последнему углу шарнира. */
+    private fun applyLaptopMode() {
+        handler.removeCallbacksAndMessages(null)
+        pendingLaptop = null
+        when (laptopPref()) {
+            "on" -> applyLaptop(true, Float.NaN)
+            "off" -> applyLaptop(false, Float.NaN)
+            else -> lastAngle?.let { angle ->
+                when {
+                    angle <= LAPTOP_ON_ANGLE -> applyLaptop(true, angle)
+                    angle >= LAPTOP_OFF_ANGLE -> applyLaptop(false, angle)
+                }
+            }
         }
     }
 

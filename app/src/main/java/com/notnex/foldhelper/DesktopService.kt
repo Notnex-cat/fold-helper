@@ -54,6 +54,11 @@ class DesktopService : IDesktopService.Stub() {
             .getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
     }
 
+    private val activityTaskManager: Any by lazy {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "activity_task") as IBinder
+        Class.forName("android.app.IActivityTaskManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+    }
+
     private val setForcedDensity: Method by lazy {
         Class.forName("android.view.IWindowManager").getMethod(
             "setForcedDisplayDensityForUser",
@@ -147,6 +152,42 @@ class DesktopService : IDesktopService.Stub() {
             virtualDisplay?.resize(width, height, mirrorDpi)
         } catch (e: Exception) {
             Log.e(TAG, "desktop: resize failed", e)
+        }
+    }
+
+    /**
+     * Удаляет задачи приложений на дисплее-наложении. Корневые задачи (Desk и другие контейнеры Samsung),
+     * домашние и задачи лаунчера остаются. Список удалённых идёт в лог.
+     */
+    override fun closeAllApps() {
+        val id = overlayId
+        if (id < 0) return
+        try {
+            val manager = activityTaskManager
+            val managerClass = Class.forName("android.app.IActivityTaskManager")
+            val roots = managerClass.getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType).invoke(manager, id) as List<*>
+            val removeTask = managerClass.getMethod("removeTask", Int::class.javaPrimitiveType)
+            val removed = mutableListOf<String>()
+            for (root in roots) {
+                root ?: continue
+                val type = try {
+                    root.javaClass.getMethod("getActivityType").invoke(root) as Int
+                } catch (e: Exception) {
+                    -1
+                }
+                if (type == ACTIVITY_TYPE_HOME) continue
+                val ids = root.javaClass.getField("childTaskIds").get(root) as? IntArray ?: continue
+                val names = root.javaClass.getField("childTaskNames").get(root) as? Array<*>
+                for ((i, taskId) in ids.withIndex()) {
+                    val name = names?.getOrNull(i) as? String
+                    // Контейнеры Samsung (Desk, MinimizedDesk) без активности приходят как "unknown": их не трогать
+                    if (name == null || '/' !in name || name.substringBefore('/') == LAUNCHER_PACKAGE) continue
+                    if (removeTask.invoke(manager, taskId) == true) removed += "$taskId:$name"
+                }
+            }
+            Log.i(TAG, "desktop: closed apps $removed")
+        } catch (e: Exception) {
+            Log.e(TAG, "desktop: close apps failed", e)
         }
     }
 
@@ -297,6 +338,8 @@ class DesktopService : IDesktopService.Stub() {
 
     private companion object {
         const val DEVICES = "overlay_display_devices"
+        const val ACTIVITY_TYPE_HOME = 2
+        const val LAUNCHER_PACKAGE = "com.sec.android.app.launcher"
         const val IME_LOCAL = 0
         const val IME_FALLBACK_DISPLAY = 1
         const val START_WAIT_MS = 30_000L

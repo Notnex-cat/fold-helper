@@ -39,4 +39,7 @@ interface IDesktopService {
     oneway void keyboardReport(in byte[] report) = 25;
 
     void keyboardClose() = 26;
+
+    // Закрывает приложения на дисплее-наложении (корневые задачи Samsung и лаунчер остаются)
+    void closeAllApps() = 28;
 }
