@@ -68,7 +68,7 @@ object Desktop {
     private const val LAPTOP_HOLD_MS = 400L
     private const val DEFAULT_ZOOM = 130
     private const val MIN_ZOOM = 100
-    private const val MAX_ZOOM = 200
+    private const val MAX_ZOOM = 150 // выше лаунчер DeX обрезает подписи значков и прячет панель задач под «⋯»
     private const val ZOOM_STEP = 10
     private const val ACCESSIBILITY_RETOGGLE_MS = 300L
     private const val IME_POLICY_LOCAL = 0
