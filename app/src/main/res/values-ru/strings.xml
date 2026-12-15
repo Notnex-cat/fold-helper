@@ -362,7 +362,7 @@
 
     <!-- Рабочий стол на имитации дисплея -->
     <string name="summary_desktop">Экспериментально</string>
-    <string name="desktop_note">Экспериментально: рабочий стол Samsung на внутреннем экране. Нужны Shizuku и спецвозможности — включатся сами. Только на разложенном телефоне.</string>
+    <string name="desktop_note">Экспериментально: рабочий стол Samsung на внутреннем экране — окна, панель задач, а если согнуть телефон ноутбуком — клавиатура и тачпад. Меню — у правого края. Нужны Shizuku и спецвозможности — включатся сами.</string>
     <string name="desktop_start">Запустить</string>
     <string name="desktop_return">Вернуться</string>
     <string name="desktop_accessibility_description">Показывает рабочий стол поверх экрана телефона и передаёт ему касания. Ничего не читает с экрана.</string>

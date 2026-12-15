@@ -45,14 +45,52 @@
 | Износ аккумулятора | Ёмкость (ASOC) и циклы в приложении и в виджете. Ёмкость — штатным `BatteryManager` (право `BATTERY_STATS`), циклы есть только в `dumpsys battery`, их читает Shizuku. Сводка в разделе: заряд, сколько осталось, дневное потребление и самые прожорливые приложения | [`Battery.kt`](app/src/main/java/com/notnex/foldhelper/Battery.kt), [`ui/BatterySummary.kt`](app/src/main/java/com/notnex/foldhelper/ui/BatterySummary.kt) |
 | Расход батареи | Как экран батареи Samsung: по дням и двухчасовым окнам, график уровня с прогнозом, отдельно внутренний и внешний экран и сон, у каждого приложения время на экране и в фоне и расход по частям (процессор, экран, сеть, GPS). Данные системы (`BatteryUsageStats`, история `batterystats`) за текущий цикл зарядки, прошлые дни — свои снимки за 8 суток. Время на экранах — по журналу `UsageStats` | [`BatteryUsage.kt`](app/src/main/java/com/notnex/foldhelper/BatteryUsage.kt), [`BatteryHistory.kt`](app/src/main/java/com/notnex/foldhelper/BatteryHistory.kt), [`BatteryAppDays.kt`](app/src/main/java/com/notnex/foldhelper/BatteryAppDays.kt), [`ui/BatteryUsageScreen.kt`](app/src/main/java/com/notnex/foldhelper/ui/BatteryUsageScreen.kt) |
 | Android/data и obb в «Файлах» | Папки приложений открываются в системных «Файлах» и в любом файловом менеджере с SAF: просмотр, копирование, удаление, переименование. Работает через Shizuku (у `shell` к этим папкам есть доступ) | [`AndroidDataProvider.kt`](app/src/main/java/com/notnex/foldhelper/AndroidDataProvider.kt) |
+| Рабочий стол | Экспериментально: рабочий стол Samsung (окна и панель задач One UI) на внутреннем экране, без кабеля и монитора. Подробности — в разделе «Рабочий стол» ниже | [`Desktop.kt`](app/src/main/java/com/notnex/foldhelper/Desktop.kt), [`DesktopService.kt`](app/src/main/java/com/notnex/foldhelper/DesktopService.kt), [`DesktopAccessibilityService.kt`](app/src/main/java/com/notnex/foldhelper/DesktopAccessibilityService.kt), [`DesktopTileService.kt`](app/src/main/java/com/notnex/foldhelper/DesktopTileService.kt) |
 | Обновления | Раз в сутки проверяет последний релиз на GitHub, показывает список изменений; с Shizuku ставит обновление в одно касание (`cmd package install --bypass-low-target-sdk-block`) и само открывается после установки, без Shizuku открывает страницу релиза | [`Update.kt`](app/src/main/java/com/notnex/foldhelper/Update.kt) |
 | Язык интерфейса | Английский или русский, выбирается в настройках Android («Язык приложения») отдельно от системы. Английский — язык по умолчанию, русский в `values-ru` | [`app/build.gradle.kts`](app/build.gradle.kts), [`resources.properties`](app/src/main/res/resources.properties) |
 
 Постоянно работающих служб нет. Система будит приложение через JobScheduler только тогда, когда меняется
 нужная настройка, поэтому на батарею оно почти не влияет.
 История заряда для «Расхода батареи» снимается задачей раз в 6 часов и при подключении зарядки, это доли секунды.
+Служба спецвозможностей рабочего стола после первого запуска остаётся включённой, но без рабочего стола простаивает:
+события экрана она не получает и содержимое окон не читает.
+
+## Рабочий стол
+
+Экспериментальная функция: окна и панель задач Samsung One UI на внутреннем экране, без кабеля и монитора.
+Работает только на разложенном телефоне.
+
+**Режим ноутбука.** Согните телефон примерно на 90°: сверху рабочий стол, снизу клавиатура и тачпад.
+- Клавиатура ЙЦУКЕН или QWERTY, переключение клавишей 🌐.
+- Тачпад: тап — клик, два пальца — прокрутка, тап двумя пальцами — правый клик, двойной тап с удержанием — перетаскивание.
+- Shift — прокрутка одним пальцем, Ctrl — перетаскивание.
+
+**Меню у правого края** (ручка «‹»):
+- громкость, яркость, масштаб;
+- развернуть или закрыть активное окно;
+- ввод: Касание или Pad (вся картинка как тачпад);
+- поворот на 180°;
+- запись экрана в `Movies/Fold Helper`;
+- сохранить и открыть расположение окон;
+- экран телефона, закрыть все приложения.
+
+Запускается из приложения или плиткой в шторке. Если закрыть телефон во время работы, на экране заглушка «Откройте телефон»;
+после раскрытия рабочий стол возвращается.
+
+**Нужно:** Shizuku и служба спецвозможностей Fold Helper (включаются сами).
+
+**Ограничения:**
+- функция экспериментальная;
+- звук при записи экрана не пишется.
 
 ## Что нового
+
+### 4.7
+
+- Рабочий стол на внутреннем экране: окна приложений и панель задач Samsung, без кабеля и монитора.
+- Режим ноутбука: согните телефон — внизу появятся клавиатура и тачпад.
+- Меню у правого края: громкость, яркость, масштаб, кнопки окна, Pad, поворот на 180°, запись экрана, сохранение расположения окон.
+- Плитка «Рабочий стол» в шторке.
 
 ### 4.6.3
 
@@ -196,6 +234,7 @@ adb shell cmd deviceidle whitelist +moe.shizuku.privileged.api
 | `INTERNET` | Проверка и скачивание обновлений с GitHub, больше ни для чего |
 | `PACKAGE_USAGE_STATS` (выдаётся кнопкой в «Расходе батареи» через Shizuku или в настройках «Доступ к данным об использовании») | Время на внутреннем и внешнем экране для «Расхода батареи» |
 | `QUERY_ALL_PACKAGES` | Найти новые и обновлённые приложения для включения ссылок, список приложений для запрета интернета |
+| Служба спецвозможностей Fold Helper (рабочий стол) | Окно рабочего стола поверх экрана. Содержимое экрана и вводимый текст она не читает |
 | Shizuku | Команды с правами `shell`: `pm set-app-links-user-selection`, `pm disable-user` и `pm enable`, `dumpsys battery`, `cmd connectivity set-chain3-enabled` и `set-package-networking-enabled`, `appops set`, `cmd package install`, доступ к Android/data и obb, правила Samsung в `INetworkPolicyManager` ([`ShellService.kt`](app/src/main/java/com/notnex/foldhelper/ShellService.kt)). Больше ничего. Запрет интернета без Shizuku невозможен на любом targetSdk: разрешение `NETWORK_SETTINGS` есть у `shell`, а приложению его не выдать |
 
 ## Удаление

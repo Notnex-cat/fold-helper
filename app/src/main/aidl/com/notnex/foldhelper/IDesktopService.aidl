@@ -24,12 +24,6 @@ interface IDesktopService {
     // Режим ноутбука: зеркало подгоняется под новый размер дисплея-наложения
     void resizeMirror(int width, int height) = 20;
 
-    // true — клавиатура на экране телефона, false — на самом дисплее-наложении
-    void setImeOnPhone(boolean onPhone) = 21;
-
-    // Плотность дисплея-наложения без его пересоздания (запасной путь, если приложению вызов не удался)
-    void setDensity(int dpi) = 22;
-
     // Политика клавиатуры дисплея-наложения: 0 — на нём самом, 2 — скрыта
     void setImePolicy(int policy) = 23;
 

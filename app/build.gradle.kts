@@ -15,8 +15,8 @@ android {
         // Ставится через adb install --bypass-low-target-sdk-block
         @Suppress("ExpiredTargetSdkVersion")
         targetSdk = 22
-        versionCode = 24
-        versionName = "4.6.3"
+        versionCode = 25
+        versionName = "4.7"
     }
 
     buildTypes {

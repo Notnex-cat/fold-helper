@@ -63,13 +63,6 @@ class DesktopService : IDesktopService.Stub() {
         Class.forName("android.app.IActivityTaskManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
     }
 
-    private val setForcedDensity: Method by lazy {
-        Class.forName("android.view.IWindowManager").getMethod(
-            "setForcedDisplayDensityForUser",
-            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
-        )
-    }
-
     init {
         HiddenApiBypass.addHiddenApiExemptions("L")
         // Служба с daemon(true) сама не завершится: если приложение так и не вызвало start, уходим
@@ -235,19 +228,6 @@ class DesktopService : IDesktopService.Stub() {
         -1
     }
 
-    override fun setDensity(dpi: Int) {
-        val id = overlayId
-        if (id < 0) return
-        try {
-            setForcedDensity.invoke(windowManagerService, id, dpi, 0)
-            Log.i(TAG, "desktop: density $dpi (shell)")
-        } catch (e: Exception) {
-            Log.e(TAG, "desktop: density failed", e)
-        }
-    }
-
-    override fun setImeOnPhone(onPhone: Boolean) = setImePolicy(if (onPhone) IME_FALLBACK_DISPLAY else IME_LOCAL)
-
     override fun setImePolicy(policy: Int) {
         val id = overlayId
         if (id < 0) return
@@ -388,8 +368,6 @@ class DesktopService : IDesktopService.Stub() {
         const val DEVICES = "overlay_display_devices"
         const val ACTIVITY_TYPE_HOME = 2
         const val LAUNCHER_PACKAGE = "com.sec.android.app.launcher"
-        const val IME_LOCAL = 0
-        const val IME_FALLBACK_DISPLAY = 1
         const val START_WAIT_MS = 30_000L
         const val OVERLAY_WAIT_MS = 5000L
     }

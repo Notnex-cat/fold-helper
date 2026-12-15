@@ -370,7 +370,7 @@
 
     <!-- Рабочий стол на имитации дисплея -->
     <string name="summary_desktop">Experimental</string>
-    <string name="desktop_note">Experimental: Samsung desktop on the inner screen. Needs Shizuku and accessibility, which turn on by themselves. Only with the phone unfolded.</string>
+    <string name="desktop_note">Experimental: Samsung desktop on the inner screen — windows and a taskbar; fold the phone like a laptop for a keyboard and touchpad. Menu is at the right edge. Needs Shizuku and accessibility, which turn on by themselves.</string>
     <string name="desktop_start">Start</string>
     <string name="desktop_return">Return</string>
     <string name="desktop_accessibility_description">Shows the desktop over the phone screen and passes touches to it. Reads nothing from the screen.</string>
